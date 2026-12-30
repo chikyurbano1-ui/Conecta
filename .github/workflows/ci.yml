@@ -1,0 +1,39 @@
+name: pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  base-de-datos:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: solo_pruebas
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash supabase/tests/run.sh
+        env:
+          DATABASE_URL: postgres://postgres:solo_pruebas@localhost:5432/postgres
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      # Genera las carpetas web/ y android/ sin tocar lib/.
+      - run: flutter create --platforms=web,android --project-name conecta --org cl.conecta .
+      # flutter create agrega una prueba de ejemplo que no corresponde a esta app.
+      - run: rm -f test/widget_test.dart
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build web --release --dart-define=SUPABASE_URL=https://pxvocepkphwgzjubedgy.supabase.co --dart-define=SUPABASE_ANON_KEY=sb_publishable_Ls2xvmtI84ZEw5K1ora8cg_Mhk07R29
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conecta-web
+          path: build/web

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="CONECTA">
+  <rect width="512" height="512" rx="112" fill="#0D0A12"/>
+  <path d="M176 336 336 176" stroke="#7C3AED" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="160" cy="352" r="62" fill="#7C3AED"/>
+  <circle cx="352" cy="160" r="62" fill="#FFFFFF"/>
+</svg>
