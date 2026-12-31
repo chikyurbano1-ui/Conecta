@@ -119,3 +119,27 @@ do $$ begin
     raise exception 'datos inválidos mal tratados';
   end if;
 end $$;
+
+-- Tipo de profesional y foto del local (0006).
+insert into professional_profiles (user_id, headline, provider_type, business_address)
+values ('99999999-9999-9999-9999-999999999991', 'Taller', 'business', 'Calle de Prueba 123');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999991', false);
+select expect_error($q$insert into credentials (professional_id, title, document_path, kind)
+  values ('99999999-9999-9999-9999-999999999991', 'Foto', 'otra-persona/x.jpg', 'local_photo')$q$,
+  'no se puede usar el archivo de otra persona');
+insert into credentials (professional_id, title, document_path, kind)
+values ('99999999-9999-9999-9999-999999999991', 'Foto del local',
+        '99999999-9999-9999-9999-999999999991/a.jpg', 'local_photo');
+select expect_error($q$update credentials set status = 'verified'$q$, 'nadie se verifica solo');
+select expect_error($q$update professional_profiles set provider_type = 'independent'
+  where user_id = '99999999-9999-9999-9999-999999999991'$q$, 'un independiente no guarda dirección');
+reset role;
+update credentials set status = 'verified' where kind = 'local_photo';
+update professional_profiles set business_address = 'Otra Calle 456'
+where user_id = '99999999-9999-9999-9999-999999999991';
+do $$ begin
+  if exists (select 1 from credentials where kind = 'local_photo' and status = 'verified') then
+    raise exception 'cambiar la dirección debe pedir nueva revisión';
+  end if;
+end $$;

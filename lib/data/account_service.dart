@@ -1,3 +1,4 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class Comuna {
@@ -7,7 +8,15 @@ class Comuna {
 }
 
 class ProfessionalData {
-  const ProfessionalData({required this.headline, required this.bio, this.comunaId});
+  const ProfessionalData({
+    required this.headline,
+    required this.bio,
+    this.comunaId,
+    this.isBusiness = false,
+    this.address,
+  });
+  final bool isBusiness;
+  final String? address;
   final String headline;
   final String bio;
   final int? comunaId;
@@ -20,7 +29,11 @@ class Account {
     required this.phone,
     this.comunaId,
     this.professional,
+    this.localPhotoStatus,
   });
+
+  /// null si no se ha subido; si no: pending, verified o rejected.
+  final String? localPhotoStatus;
   final String email;
   final String fullName;
   final String phone;
@@ -51,6 +64,9 @@ abstract interface class AccountService {
   Future<Account> load();
   Future<void> saveProfile({required String fullName, required String phone, int? comunaId});
   Future<void> saveProfessional(ProfessionalData data);
+
+  /// Devuelve false si la persona no eligió ninguna foto.
+  Future<bool> pickAndUploadLocalPhoto();
 }
 
 class SupabaseAccountService implements AccountService {
@@ -128,10 +144,18 @@ class SupabaseAccountService implements AccountService {
             await _db.from('private_profiles').select('phone').eq('user_id', id).single();
         final pro = await _db
             .from('professional_profiles')
-            .select('headline, bio, comuna_id')
+            .select('headline, bio, comuna_id, provider_type, business_address')
             .eq('user_id', id)
             .maybeSingle();
+        final photos = await _db
+            .from('credentials')
+            .select('status')
+            .eq('professional_id', id)
+            .eq('kind', 'local_photo')
+            .order('created_at', ascending: false)
+            .limit(1);
         return Account(
+          localPhotoStatus: photos.isEmpty ? null : photos.first['status'] as String,
           email: _db.auth.currentUser?.email ?? '',
           fullName: profile['full_name'] as String,
           phone: (private['phone'] as String?) ?? '',
@@ -142,6 +166,8 @@ class SupabaseAccountService implements AccountService {
                   headline: pro['headline'] as String,
                   bio: pro['bio'] as String,
                   comunaId: pro['comuna_id'] as int?,
+                  isBusiness: pro['provider_type'] == 'business',
+                  address: pro['business_address'] as String?,
                 ),
         );
       });
@@ -159,7 +185,13 @@ class SupabaseAccountService implements AccountService {
   @override
   Future<void> saveProfessional(ProfessionalData data) => _guard(() async {
         final id = _uid;
-        final values = {'headline': data.headline, 'bio': data.bio, 'comuna_id': data.comunaId};
+        final values = {
+          'headline': data.headline,
+          'bio': data.bio,
+          'comuna_id': data.comunaId,
+          'provider_type': data.isBusiness ? 'business' : 'independent',
+          'business_address': data.isBusiness ? data.address : null,
+        };
         final existing = await _db
             .from('professional_profiles')
             .select('user_id')
@@ -170,5 +202,34 @@ class SupabaseAccountService implements AccountService {
         } else {
           await _db.from('professional_profiles').update(values).eq('user_id', id);
         }
+      });
+
+  @override
+  Future<bool> pickAndUploadLocalPhoto() => _guard(() async {
+        final file = await ImagePicker()
+            .pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+        if (file == null) return false;
+        final bytes = await file.readAsBytes();
+        final jpeg = bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+        final png = bytes.length > 2 && bytes[0] == 0x89 && bytes[1] == 0x50;
+        if (!jpeg && !png) throw const AccountError('Usa una foto JPG o PNG.');
+        if (bytes.length > 5 * 1024 * 1024) {
+          throw const AccountError('La foto pesa más de 5 MB.');
+        }
+        final id = _uid;
+        final path = '$id/local-${DateTime.now().millisecondsSinceEpoch}.${jpeg ? 'jpg' : 'png'}';
+        try {
+          await _db.storage.from('credentials').uploadBinary(path, bytes,
+              fileOptions: FileOptions(contentType: jpeg ? 'image/jpeg' : 'image/png'));
+        } on StorageException {
+          throw const AccountError('No se pudo subir la foto.');
+        }
+        await _db.from('credentials').insert({
+          'professional_id': id,
+          'title': 'Foto del local',
+          'document_path': path,
+          'kind': 'local_photo',
+        });
+        return true;
       });
 }

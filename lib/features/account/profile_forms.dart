@@ -22,6 +22,10 @@ class _ProfileFormsState extends State<ProfileForms> {
   final _phone = TextEditingController();
   final _headline = TextEditingController();
   final _bio = TextEditingController();
+  final _address = TextEditingController();
+  bool _business = false;
+  bool _savedBusiness = false;
+  String? _photoStatus;
   int? _comunaId;
   int? _proComunaId;
   List<Comuna> _comunas = const [];
@@ -39,7 +43,7 @@ class _ProfileFormsState extends State<ProfileForms> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _headline, _bio]) {
+    for (final c in [_name, _phone, _headline, _bio, _address]) {
       c.dispose();
     }
     super.dispose();
@@ -64,6 +68,10 @@ class _ProfileFormsState extends State<ProfileForms> {
       _headline.text = pro?.headline ?? '';
       _bio.text = pro?.bio ?? '';
       _proComunaId = pro?.comunaId ?? account.comunaId;
+      _business = pro?.isBusiness ?? false;
+      _savedBusiness = _business;
+      _address.text = pro?.address ?? '';
+      _photoStatus = account.localPhotoStatus;
       setState(() => _loading = false);
     } catch (_) {
       if (mounted) {
@@ -104,13 +112,41 @@ class _ProfileFormsState extends State<ProfileForms> {
   Future<void> _saveProfessional() async {
     if (!_pro.currentState!.validate()) return;
     await _run(
-      () => widget.accounts.saveProfessional(ProfessionalData(
-        headline: _headline.text.trim(),
-        bio: _bio.text.trim(),
-        comunaId: _proComunaId,
-      )),
+      () async {
+        await widget.accounts.saveProfessional(ProfessionalData(
+          headline: _headline.text.trim(),
+          bio: _bio.text.trim(),
+          comunaId: _proComunaId,
+          isBusiness: _business,
+          address: _business ? _address.text.trim() : null,
+        ));
+        // Releer: cambiar de dirección vuelve la foto a revisión.
+        final account = await widget.accounts.load();
+        if (mounted) {
+          setState(() {
+            _savedBusiness = _business;
+            _photoStatus = account.localPhotoStatus;
+          });
+        }
+      },
       'Perfil profesional guardado',
     );
+  }
+
+  Future<void> _uploadPhoto() async {
+    setState(() => _busy = true);
+    try {
+      if (await widget.accounts.pickAndUploadLocalPhoto() && mounted) {
+        setState(() => _photoStatus = 'pending');
+        showMessage(context, 'Foto enviada a revisión');
+      }
+    } on AccountError catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } catch (_) {
+      if (mounted) showMessage(context, 'No se pudo subir la foto.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _signOut() async {
@@ -186,6 +222,23 @@ class _ProfileFormsState extends State<ProfileForms> {
                   'Tu perfil se guarda, pero todavía no aparece en búsquedas. '
                   'La publicación de servicios llega en la próxima etapa.',
                 ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Independiente')),
+                    ButtonSegment(value: true, label: Text('Con local')),
+                  ],
+                  selected: {_business},
+                  onSelectionChanged: (v) => setState(() => _business = v.first),
+                ),
+                if (!_business) const Text('No pedimos ni mostramos la dirección de tu casa.'),
+                if (_business)
+                  TextFormField(
+                    controller: _address,
+                    maxLength: 200,
+                    decoration: const InputDecoration(labelText: 'Dirección del local'),
+                    validator: (v) =>
+                        (v ?? '').trim().length >= 5 ? null : 'Escribe la dirección',
+                  ),
                 TextFormField(
                   controller: _headline,
                   maxLength: 80,
@@ -211,6 +264,19 @@ class _ProfileFormsState extends State<ProfileForms> {
                   onPressed: _busy ? null : _saveProfessional,
                   child: const Text('Guardar perfil profesional'),
                 ),
+                if (_business && _savedBusiness) ...[
+                  Text(switch (_photoStatus) {
+                    'verified' => 'Foto del local: verificada.',
+                    'rejected' => 'Foto del local: rechazada. Sube otra.',
+                    'pending' => 'Foto del local: en revisión.',
+                    _ => 'Falta la foto de tu local.',
+                  }),
+                  const Text('La foto solo la ven tú y los administradores de CONECTA.'),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _uploadPhoto,
+                    child: const Text('Subir foto del local'),
+                  ),
+                ],
               ],
             ),
           ),

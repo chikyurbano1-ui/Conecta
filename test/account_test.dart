@@ -36,6 +36,8 @@ class FakeAccounts implements AccountService {
   Future<void> saveProfile({required String fullName, required String phone, int? comunaId}) async {}
   @override
   Future<void> saveProfessional(ProfessionalData data) async => savedProfessional = data;
+  @override
+  Future<bool> pickAndUploadLocalPhoto() async => true;
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
@@ -86,5 +88,23 @@ void main() {
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
     await tapVisible(tester, find.text('Guardar perfil profesional'));
     expect(accounts.savedProfessional?.headline, 'Electricista');
+  });
+
+  testWidgets('un negocio guarda la dirección y envía la foto', (tester) async {
+    final accounts = await openAccount(tester);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
+    await tapVisible(tester, find.text('Quiero ofrecer servicios'));
+    await tapVisible(tester, find.text('Con local'));
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Dirección del local'), 'Calle de Prueba 123');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Taller');
+    await tapVisible(tester, find.text('Guardar perfil profesional'));
+    expect(accounts.savedProfessional?.isBusiness, isTrue);
+    expect(accounts.savedProfessional?.address, 'Calle de Prueba 123');
+    await tapVisible(tester, find.text('Subir foto del local'));
+    expect(find.text('Foto del local: en revisión.'), findsOneWidget);
   });
 }
