@@ -99,3 +99,23 @@ select expect_error('select 1 from private_profiles', 'sin sesión no hay datos 
 select expect_error('select 1 from messages', 'sin sesión no hay chat');
 select expect_error($q$select create_booking('11111111-1111-1111-1111-111111111111', now() + interval '1 day')$q$, 'sin sesión no se contrata');
 reset role;
+
+-- Datos enviados al registrarse (0005).
+insert into auth.users (id, raw_user_meta_data) values
+  ('99999999-9999-9999-9999-999999999991',
+   jsonb_build_object('full_name', 'Registro', 'phone', '+56911112222',
+                      'comuna_id', (select min(id) from comunas))),
+  ('99999999-9999-9999-9999-999999999992',
+   '{"full_name":"Malo","phone":"abc","comuna_id":"999999999"}');
+do $$ begin
+  if not exists (select 1 from profiles p join private_profiles pp on pp.user_id = p.id
+                 where p.id = '99999999-9999-9999-9999-999999999991'
+                   and p.comuna_id is not null and pp.phone = '+56911112222') then
+    raise exception 'el registro no guardó teléfono y comuna';
+  end if;
+  if not exists (select 1 from profiles p join private_profiles pp on pp.user_id = p.id
+                 where p.id = '99999999-9999-9999-9999-999999999992'
+                   and p.comuna_id is null and pp.phone is null) then
+    raise exception 'datos inválidos mal tratados';
+  end if;
+end $$;

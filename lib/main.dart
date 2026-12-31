@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme.dart';
+import 'data/account_service.dart';
 import 'features/home/home_screen.dart';
 
 // Se entregan al compilar con --dart-define. La clave "anon/publishable" es
@@ -17,6 +18,7 @@ Future<void> main() async {
   }
   runApp(ConectaApp(
     loadCategories: configured ? _categoriesFromSupabase : null,
+    accounts: configured ? SupabaseAccountService() : null,
   ));
 }
 
@@ -30,15 +32,17 @@ Future<List<String>> _categoriesFromSupabase() async {
 }
 
 class ConectaApp extends StatelessWidget {
-  const ConectaApp({super.key, this.loadCategories});
+  const ConectaApp({super.key, this.loadCategories, this.accounts});
 
   final Future<List<String>> Function()? loadCategories;
+
+  final AccountService? accounts;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'CONECTA',
         debugShowCheckedModeBanner: false,
         theme: conectaTheme,
-        home: HomeScreen(loadCategories: loadCategories),
+        home: HomeScreen(loadCategories: loadCategories, accounts: accounts),
       );
 }

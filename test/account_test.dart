@@ -1,0 +1,90 @@
+import 'package:conecta/data/account_service.dart';
+import 'package:conecta/features/account/validators.dart';
+import 'package:conecta/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeAccounts implements AccountService {
+  bool session = false;
+  String? registeredPhone;
+  ProfessionalData? savedProfessional;
+
+  @override
+  bool get signedIn => session;
+  @override
+  Future<List<Comuna>> comunas() async => const [Comuna(1, 'Peñalolén')];
+  @override
+  Future<bool> signUp({
+    required String email,
+    required String password,
+    required String fullName,
+    required String phone,
+    required int comunaId,
+  }) async {
+    registeredPhone = phone;
+    return false;
+  }
+
+  @override
+  Future<void> signIn(String email, String password) async => session = true;
+  @override
+  Future<void> signOut() async => session = false;
+  @override
+  Future<Account> load() async => const Account(
+      email: 'prueba@example.com', fullName: 'Persona de Prueba', phone: '+56912345678', comunaId: 1);
+  @override
+  Future<void> saveProfile({required String fullName, required String phone, int? comunaId}) async {}
+  @override
+  Future<void> saveProfessional(ProfessionalData data) async => savedProfessional = data;
+}
+
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<FakeAccounts> openAccount(WidgetTester tester) async {
+  final accounts = FakeAccounts();
+  await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+  await tester.pumpAndSettle();
+  await tapVisible(tester, find.byTooltip('Mi cuenta'));
+  return accounts;
+}
+
+void main() {
+  test('normaliza teléfonos', () {
+    expect(normalizePhone('9 1234 5678'), '+56912345678');
+    expect(normalizePhone('+56 9 1234-5678'), '+56912345678');
+    expect(normalizePhone('123'), isNull);
+  });
+
+  testWidgets('registro envía los datos y pide confirmar el correo', (tester) async {
+    final accounts = await openAccount(tester);
+    await tapVisible(tester, find.text('Crear una cuenta nueva'));
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+    await tester.enterText(field('Nombre completo'), 'Persona de Prueba');
+    await tester.enterText(field('Teléfono'), '912345678');
+    await tester.enterText(field('Correo'), 'prueba@example.com');
+    await tester.enterText(field('Contraseña'), 'clave-segura');
+    await tapVisible(tester, find.byType(DropdownButtonFormField<int>));
+    await tester.tap(find.text('Peñalolén').last);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Crear cuenta'));
+    expect(accounts.registeredPhone, '+56912345678');
+    expect(find.textContaining('Revisa tu correo'), findsOneWidget);
+  });
+
+  testWidgets('ingresa y activa el modo profesional', (tester) async {
+    final accounts = await openAccount(tester);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
+    await tapVisible(tester, find.text('Ingresar').last);
+    await tapVisible(tester, find.text('Quiero ofrecer servicios'));
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
+    await tapVisible(tester, find.text('Guardar perfil profesional'));
+    expect(accounts.savedProfessional?.headline, 'Electricista');
+  });
+}

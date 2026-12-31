@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../data/account_service.dart';
+import '../account/account_screen.dart';
 
 /// Inicio de la Etapa 1: muestra las categorías reales de la base de datos.
 /// El filtro actúa solo sobre categorías; la búsqueda de servicios es Etapa 3.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadCategories});
+  const HomeScreen({super.key, this.loadCategories, this.accounts});
+
+  final AccountService? accounts;
 
   final Future<List<String>> Function()? loadCategories;
 
@@ -30,6 +34,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
+          actions: [
+            if (widget.accounts case final accounts?)
+              IconButton(
+                tooltip: 'Mi cuenta',
+                icon: const Icon(Icons.person_outline),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => AccountScreen(accounts: accounts),
+                )),
+              ),
+          ],
           title: const Text(
             'CONECTA',
             style: TextStyle(
@@ -59,8 +73,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   _buildCategories(),
                   const SizedBox(height: 24),
                   const Text(
-                    'Versión en construcción: cuentas, profesionales y '
-                    'contrataciones todavía no están disponibles.',
+                    'Versión en construcción: la búsqueda de profesionales y '
+                    'las contrataciones todavía no están disponibles.',
                   ),
                 ],
               ),
