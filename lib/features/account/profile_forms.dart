@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../data/account_service.dart';
+import '../../data/provider_types.dart';
 import 'account_screen.dart';
+import 'admin_screen.dart';
 import 'comuna_field.dart';
 import 'validators.dart';
 
@@ -23,9 +25,11 @@ class _ProfileFormsState extends State<ProfileForms> {
   final _headline = TextEditingController();
   final _bio = TextEditingController();
   final _address = TextEditingController();
-  bool _business = false;
-  bool _savedBusiness = false;
-  String? _photoStatus;
+  ProviderType _type = ProviderType.independent;
+  ProviderType? _savedType;
+  Map<String, String> _documents = const {};
+  bool _homeService = false;
+  bool _admin = false;
   int? _comunaId;
   int? _proComunaId;
   List<Comuna> _comunas = const [];
@@ -57,7 +61,9 @@ class _ProfileFormsState extends State<ProfileForms> {
     try {
       final comunas = await widget.accounts.comunas();
       final account = await widget.accounts.load();
+      final admin = await widget.accounts.isAdmin();
       if (!mounted) return;
+      _admin = admin;
       _comunas = comunas;
       _email = account.email;
       _name.text = account.fullName;
@@ -68,10 +74,11 @@ class _ProfileFormsState extends State<ProfileForms> {
       _headline.text = pro?.headline ?? '';
       _bio.text = pro?.bio ?? '';
       _proComunaId = pro?.comunaId ?? account.comunaId;
-      _business = pro?.isBusiness ?? false;
-      _savedBusiness = _business;
+      _type = pro?.type ?? ProviderType.independent;
+      _savedType = pro?.type;
+      _homeService = pro?.type == ProviderType.independent;
       _address.text = pro?.address ?? '';
-      _photoStatus = account.localPhotoStatus;
+      _documents = account.documents;
       setState(() => _loading = false);
     } catch (_) {
       if (mounted) {
@@ -111,21 +118,25 @@ class _ProfileFormsState extends State<ProfileForms> {
 
   Future<void> _saveProfessional() async {
     if (!_pro.currentState!.validate()) return;
+    if (_type == ProviderType.independent && !_homeService) {
+      showMessage(context, 'Confirma que trabajas por tu cuenta y a domicilio.');
+      return;
+    }
     await _run(
       () async {
         await widget.accounts.saveProfessional(ProfessionalData(
           headline: _headline.text.trim(),
           bio: _bio.text.trim(),
           comunaId: _proComunaId,
-          isBusiness: _business,
-          address: _business ? _address.text.trim() : null,
+          type: _type,
+          address: _type == ProviderType.business ? _address.text.trim() : null,
         ));
         // Releer: cambiar de dirección vuelve la foto a revisión.
         final account = await widget.accounts.load();
         if (mounted) {
           setState(() {
-            _savedBusiness = _business;
-            _photoStatus = account.localPhotoStatus;
+            _savedType = _type;
+            _documents = account.documents;
           });
         }
       },
@@ -133,12 +144,12 @@ class _ProfileFormsState extends State<ProfileForms> {
     );
   }
 
-  Future<void> _uploadPhoto() async {
+  Future<void> _upload(String kind, String title) async {
     setState(() => _busy = true);
     try {
-      if (await widget.accounts.pickAndUploadLocalPhoto() && mounted) {
-        setState(() => _photoStatus = 'pending');
-        showMessage(context, 'Foto enviada a revisión');
+      if (await widget.accounts.pickAndUploadDocument(kind, title) && mounted) {
+        setState(() => _documents = {..._documents, kind: 'pending'});
+        showMessage(context, 'Enviado a revisión');
       }
     } on AccountError catch (e) {
       if (mounted) showMessage(context, e.message);
@@ -174,6 +185,13 @@ class _ProfileFormsState extends State<ProfileForms> {
       spacing: 12,
       children: [
         Text(_email),
+        if (_admin)
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AdminScreen(accounts: widget.accounts),
+            )),
+            child: const Text('Panel de administrador'),
+          ),
         Text('Mis datos', style: title),
         Form(
           key: _personal,
@@ -222,16 +240,23 @@ class _ProfileFormsState extends State<ProfileForms> {
                   'Tu perfil se guarda, pero todavía no aparece en búsquedas. '
                   'La publicación de servicios llega en la próxima etapa.',
                 ),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Independiente')),
-                    ButtonSegment(value: true, label: Text('Con local')),
+                SegmentedButton<ProviderType>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final type in ProviderType.values)
+                      ButtonSegment(value: type, label: Text(type.label)),
                   ],
-                  selected: {_business},
-                  onSelectionChanged: (v) => setState(() => _business = v.first),
+                  selected: {_type},
+                  onSelectionChanged: (v) => setState(() => _type = v.first),
                 ),
-                if (!_business) const Text('No pedimos ni mostramos la dirección de tu casa.'),
-                if (_business)
+                if (_type == ProviderType.independent)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _homeService,
+                    onChanged: (v) => setState(() => _homeService = v ?? false),
+                    title: const Text('Trabajo por mi cuenta y atiendo a domicilio'),
+                  ),
+                if (_type == ProviderType.business)
                   TextFormField(
                     controller: _address,
                     maxLength: 200,
@@ -264,18 +289,25 @@ class _ProfileFormsState extends State<ProfileForms> {
                   onPressed: _busy ? null : _saveProfessional,
                   child: const Text('Guardar perfil profesional'),
                 ),
-                if (_business && _savedBusiness) ...[
-                  Text(switch (_photoStatus) {
-                    'verified' => 'Foto del local: verificada.',
-                    'rejected' => 'Foto del local: rechazada. Sube otra.',
-                    'pending' => 'Foto del local: en revisión.',
-                    _ => 'Falta la foto de tu local.',
-                  }),
-                  const Text('La foto solo la ven tú y los administradores de CONECTA.'),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _uploadPhoto,
-                    child: const Text('Subir foto del local'),
+                if (_savedType == _type) ...[
+                  Text(
+                    _type.documents.keys.every((k) => _documents[k] == 'verified')
+                        ? 'Documentos verificados.'
+                        : 'Cuenta sin verificar. Sube una foto de cada documento.',
                   ),
+                  for (final MapEntry(key: kind, value: title) in _type.documents.entries) ...[
+                    Text('$title: ${switch (_documents[kind]) {
+                      'verified' => 'verificado',
+                      'rejected' => 'rechazado, sube otro',
+                      'pending' => 'en revisión',
+                      _ => 'falta',
+                    }}'),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _upload(kind, title),
+                      child: Text('Subir: $title'),
+                    ),
+                  ],
+                  const Text('Solo tú y los administradores ven estas fotos.'),
                 ],
               ],
             ),

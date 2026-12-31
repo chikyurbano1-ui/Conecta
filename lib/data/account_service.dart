@@ -1,6 +1,8 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'provider_types.dart';
+
 class Comuna {
   const Comuna(this.id, this.name);
   final int id;
@@ -12,10 +14,10 @@ class ProfessionalData {
     required this.headline,
     required this.bio,
     this.comunaId,
-    this.isBusiness = false,
+    this.type = ProviderType.independent,
     this.address,
   });
-  final bool isBusiness;
+  final ProviderType type;
   final String? address;
   final String headline;
   final String bio;
@@ -29,11 +31,11 @@ class Account {
     required this.phone,
     this.comunaId,
     this.professional,
-    this.localPhotoStatus,
+    this.documents = const {},
   });
 
-  /// null si no se ha subido; si no: pending, verified o rejected.
-  final String? localPhotoStatus;
+  /// Estado del último documento de cada tipo: pending, verified o rejected.
+  final Map<String, String> documents;
   final String email;
   final String fullName;
   final String phone;
@@ -45,6 +47,21 @@ class Account {
 class AccountError implements Exception {
   const AccountError(this.message);
   final String message;
+}
+
+class PendingDocument {
+  const PendingDocument({
+    required this.id,
+    required this.title,
+    required this.path,
+    required this.person,
+    required this.detail,
+  });
+  final String id;
+  final String title;
+  final String path;
+  final String person;
+  final String detail;
 }
 
 abstract interface class AccountService {
@@ -66,7 +83,12 @@ abstract interface class AccountService {
   Future<void> saveProfessional(ProfessionalData data);
 
   /// Devuelve false si la persona no eligió ninguna foto.
-  Future<bool> pickAndUploadLocalPhoto();
+  Future<bool> pickAndUploadDocument(String kind, String title);
+
+  Future<bool> isAdmin();
+  Future<List<PendingDocument>> pendingDocuments();
+  Future<String> documentUrl(String path);
+  Future<void> reviewDocument(String id, bool approve);
 }
 
 class SupabaseAccountService implements AccountService {
@@ -147,15 +169,13 @@ class SupabaseAccountService implements AccountService {
             .select('headline, bio, comuna_id, provider_type, business_address')
             .eq('user_id', id)
             .maybeSingle();
-        final photos = await _db
+        final rows = await _db
             .from('credentials')
-            .select('status')
+            .select('kind, status')
             .eq('professional_id', id)
-            .eq('kind', 'local_photo')
-            .order('created_at', ascending: false)
-            .limit(1);
+            .order('created_at', ascending: true);
         return Account(
-          localPhotoStatus: photos.isEmpty ? null : photos.first['status'] as String,
+          documents: {for (final r in rows) r['kind'] as String: r['status'] as String},
           email: _db.auth.currentUser?.email ?? '',
           fullName: profile['full_name'] as String,
           phone: (private['phone'] as String?) ?? '',
@@ -166,7 +186,7 @@ class SupabaseAccountService implements AccountService {
                   headline: pro['headline'] as String,
                   bio: pro['bio'] as String,
                   comunaId: pro['comuna_id'] as int?,
-                  isBusiness: pro['provider_type'] == 'business',
+                  type: ProviderType.values.byName(pro['provider_type'] as String),
                   address: pro['business_address'] as String?,
                 ),
         );
@@ -189,8 +209,8 @@ class SupabaseAccountService implements AccountService {
           'headline': data.headline,
           'bio': data.bio,
           'comuna_id': data.comunaId,
-          'provider_type': data.isBusiness ? 'business' : 'independent',
-          'business_address': data.isBusiness ? data.address : null,
+          'provider_type': data.type.name,
+          'business_address': data.type == ProviderType.business ? data.address : null,
         };
         final existing = await _db
             .from('professional_profiles')
@@ -205,7 +225,7 @@ class SupabaseAccountService implements AccountService {
       });
 
   @override
-  Future<bool> pickAndUploadLocalPhoto() => _guard(() async {
+  Future<bool> pickAndUploadDocument(String kind, String title) => _guard(() async {
         final file = await ImagePicker()
             .pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
         if (file == null) return false;
@@ -217,7 +237,7 @@ class SupabaseAccountService implements AccountService {
           throw const AccountError('La foto pesa más de 5 MB.');
         }
         final id = _uid;
-        final path = '$id/local-${DateTime.now().millisecondsSinceEpoch}.${jpeg ? 'jpg' : 'png'}';
+        final path = '$id/$kind-${DateTime.now().millisecondsSinceEpoch}.${jpeg ? 'jpg' : 'png'}';
         try {
           await _db.storage.from('credentials').uploadBinary(path, bytes,
               fileOptions: FileOptions(contentType: jpeg ? 'image/jpeg' : 'image/png'));
@@ -226,10 +246,61 @@ class SupabaseAccountService implements AccountService {
         }
         await _db.from('credentials').insert({
           'professional_id': id,
-          'title': 'Foto del local',
+          'title': title,
           'document_path': path,
-          'kind': 'local_photo',
+          'kind': kind,
         });
         return true;
       });
+
+  @override
+  Future<bool> isAdmin() => _guard(() async {
+        final row =
+            await _db.from('admins').select('user_id').eq('user_id', _uid).maybeSingle();
+        return row != null;
+      });
+
+  @override
+  Future<List<PendingDocument>> pendingDocuments() => _guard(() async {
+        final docs = await _db
+            .from('credentials')
+            .select('id, title, document_path, professional_id')
+            .eq('status', 'pending')
+            .order('created_at', ascending: true);
+        if (docs.isEmpty) return <PendingDocument>[];
+        final ids = [for (final d in docs) d['professional_id'] as String];
+        final people = await _db.from('profiles').select('id, full_name').inFilter('id', ids);
+        final pros = await _db
+            .from('professional_profiles')
+            .select('user_id, headline, business_address')
+            .inFilter('user_id', ids);
+        final names = {for (final p in people) p['id']: p['full_name'] as String};
+        final details = {
+          for (final p in pros)
+            p['user_id']: [p['headline'], p['business_address']].nonNulls.join(' · ')
+        };
+        return [
+          for (final d in docs)
+            PendingDocument(
+              id: d['id'] as String,
+              title: d['title'] as String,
+              path: d['document_path'] as String,
+              person: names[d['professional_id']] ?? '',
+              detail: details[d['professional_id']] ?? '',
+            )
+        ];
+      });
+
+  @override
+  Future<String> documentUrl(String path) async {
+    try {
+      return await _db.storage.from('credentials').createSignedUrl(path, 120);
+    } on StorageException {
+      throw const AccountError('No se pudo abrir el documento.');
+    }
+  }
+
+  @override
+  Future<void> reviewDocument(String id, bool approve) => _guard(
+      () => _db.rpc<void>('review_credential', params: {'p_id': id, 'p_approve': approve}));
 }

@@ -1,4 +1,5 @@
 import 'package:conecta/data/account_service.dart';
+import 'package:conecta/data/provider_types.dart';
 import 'package:conecta/features/account/validators.dart';
 import 'package:conecta/main.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +38,22 @@ class FakeAccounts implements AccountService {
   @override
   Future<void> saveProfessional(ProfessionalData data) async => savedProfessional = data;
   @override
-  Future<bool> pickAndUploadLocalPhoto() async => true;
+  Future<bool> pickAndUploadDocument(String kind, String title) async => true;
+  bool admin = false;
+  final reviewed = <String>[];
+  @override
+  Future<bool> isAdmin() async => admin;
+  @override
+  Future<List<PendingDocument>> pendingDocuments() async => reviewed.isEmpty
+      ? const [
+          PendingDocument(
+              id: 'd1', title: 'Patente municipal', path: 'x', person: 'Alguien', detail: 'Taller')
+        ]
+      : const [];
+  @override
+  Future<String> documentUrl(String path) async => '';
+  @override
+  Future<void> reviewDocument(String id, bool approve) async => reviewed.add(id);
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
@@ -86,6 +102,7 @@ void main() {
     await tapVisible(tester, find.text('Quiero ofrecer servicios'));
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
+    await tapVisible(tester, find.byType(CheckboxListTile));
     await tapVisible(tester, find.text('Guardar perfil profesional'));
     expect(accounts.savedProfessional?.headline, 'Electricista');
   });
@@ -102,9 +119,21 @@ void main() {
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Taller');
     await tapVisible(tester, find.text('Guardar perfil profesional'));
-    expect(accounts.savedProfessional?.isBusiness, isTrue);
+    expect(accounts.savedProfessional?.type, ProviderType.business);
     expect(accounts.savedProfessional?.address, 'Calle de Prueba 123');
-    await tapVisible(tester, find.text('Subir foto del local'));
-    expect(find.text('Foto del local: en revisión.'), findsOneWidget);
+    await tapVisible(tester, find.text('Subir: Patente municipal'));
+    expect(find.text('Patente municipal: en revisión'), findsOneWidget);
+  });
+
+  testWidgets('un administrador aprueba un documento', (tester) async {
+    final accounts = await openAccount(tester);
+    accounts.admin = true;
+    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
+    await tapVisible(tester, find.text('Panel de administrador'));
+    await tapVisible(tester, find.text('Aprobar'));
+    expect(accounts.reviewed, ['d1']);
+    expect(find.text('No hay nada por revisar.'), findsOneWidget);
   });
 }

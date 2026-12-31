@@ -143,3 +143,21 @@ do $$ begin
     raise exception 'cambiar la dirección debe pedir nueva revisión';
   end if;
 end $$;
+
+-- Revisión de documentos (0007).
+update credentials set status = 'pending';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999991', false);
+select expect_error(format('select review_credential(%L, true)', id), 'solo un administrador aprueba')
+  from credentials limit 1;
+reset role;
+insert into admins (user_id) values ('99999999-9999-9999-9999-999999999992');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999992', false);
+select review_credential(id, true) from credentials;
+reset role;
+do $$ begin
+  if exists (select 1 from credentials where status <> 'verified') then
+    raise exception 'el administrador no pudo aprobar';
+  end if;
+end $$;
