@@ -72,12 +72,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       hintText: 'Buscar: electricista, barbero…',
                     ),
                   ),
-                  if (_query.isNotEmpty && widget.search != null)
-                    TextButton.icon(
+                  // El hueco queda siempre: si no, la lista de categorías se recrea.
+                  Visibility(
+                    visible: _query.isNotEmpty && widget.search != null,
+                    child: TextButton.icon(
                       onPressed: () => _open(_query, query: _query),
                       icon: const Icon(Icons.person_search),
                       label: Text('Ver profesionales: $_query'),
                     ),
+                  ),
                   const SizedBox(height: 24),
                   Text('Categorías', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 12),
