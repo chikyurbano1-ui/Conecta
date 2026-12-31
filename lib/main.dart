@@ -25,7 +25,7 @@ Future<List<String>> _categoriesFromSupabase() async {
       .from('categories')
       .select('name')
       .eq('is_active', true)
-      .order('sort_order');
+      .order('sort_order', ascending: true);
   return [for (final row in rows) row['name'] as String];
 }
 
