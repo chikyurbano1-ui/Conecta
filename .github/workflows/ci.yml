@@ -32,8 +32,26 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build web --release --dart-define=SUPABASE_URL=https://pxvocepkphwgzjubedgy.supabase.co --dart-define=SUPABASE_ANON_KEY=sb_publishable_Ls2xvmtI84ZEw5K1ora8cg_Mhk07R29
+      - run: flutter build web --release --base-href /Conecta/ --dart-define=SUPABASE_URL=https://pxvocepkphwgzjubedgy.supabase.co --dart-define=SUPABASE_ANON_KEY=sb_publishable_Ls2xvmtI84ZEw5K1ora8cg_Mhk07R29
       - uses: actions/upload-artifact@v4
         with:
           name: conecta-web
           path: build/web
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.repository.private
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+  publicar:
+    # Solo publica si las pruebas pasan y el repositorio es público (requisito de GitHub Pages gratis).
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.repository.private
+    needs: [base-de-datos, app]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
