@@ -25,6 +25,12 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :ana, false);
 insert into professional_profiles (user_id, headline, comuna_id, is_published)
   select :ana, 'Gasfíter', id, true from comunas where name = 'Peñalolén';
+reset role;
+select expect_rows('select 1 from search_providers()', 0, 'sin documentos aprobados no se lista');
+insert into credentials (professional_id, title, document_path, kind, status)
+  values (:ana, 'Inicio de actividades', :ana || '/i.jpg', 'independent_proof', 'verified');
+select expect_rows($q$select 1 from search_providers(null, 'gasfiter')$q$, 1, 'la búsqueda encuentra al verificado');
+set role authenticated;
 insert into services (id, professional_id, category_id, title, price_type, price_amount)
   select '11111111-1111-1111-1111-111111111111', :ana, id, 'Cambio de llave', 'fixed', 50000
   from categories where slug = 'gasfiteria';
@@ -161,3 +167,17 @@ do $$ begin
     raise exception 'el administrador no pudo aprobar';
   end if;
 end $$;
+
+-- Cuentas y nombre de usuario (0009).
+insert into auth.users (id, raw_user_meta_data) values
+  ('99999999-9999-9999-9999-999999999993', '{"username":"Mi.Local","account_kind":"company"}'),
+  ('99999999-9999-9999-9999-999999999994', '{"username":"mi.local"}');
+do $$ begin
+  if not exists (select 1 from profiles where username = 'mi.local' and account_kind = 'company')
+     or (select username from profiles where id = '99999999-9999-9999-9999-999999999994') is not null then
+    raise exception 'usuario o tipo de cuenta mal guardado';
+  end if;
+end $$;
+set role anon;
+select expect_error('select 1 from login_attempts', 'nadie lee los intentos de ingreso');
+reset role;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/account_service.dart';
+import '../../data/directory.dart';
 import '../../data/provider_types.dart';
 import 'account_screen.dart';
 import 'admin_screen.dart';
@@ -24,6 +25,10 @@ class _ProfileFormsState extends State<ProfileForms> {
   final _phone = TextEditingController();
   final _headline = TextEditingController();
   final _bio = TextEditingController();
+  final _username = TextEditingController();
+  List<Category> _categories = const [];
+  int? _categoryId;
+  bool _published = false;
   final _address = TextEditingController();
   ProviderType _type = ProviderType.independent;
   ProviderType? _savedType;
@@ -47,7 +52,7 @@ class _ProfileFormsState extends State<ProfileForms> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _headline, _bio, _address]) {
+    for (final c in [_name, _phone, _headline, _bio, _address, _username]) {
       c.dispose();
     }
     super.dispose();
@@ -60,21 +65,27 @@ class _ProfileFormsState extends State<ProfileForms> {
     });
     try {
       final comunas = await widget.accounts.comunas();
+      final categories = await widget.accounts.categories();
       final account = await widget.accounts.load();
       final admin = await widget.accounts.isAdmin();
       if (!mounted) return;
       _admin = admin;
       _comunas = comunas;
+      _categories = categories;
+      _username.text = account.username;
       _email = account.email;
       _name.text = account.fullName;
       _phone.text = account.phone;
       _comunaId = account.comunaId;
       final pro = account.professional;
-      _professional = pro != null;
+      _professional = pro != null || account.isCompany;
+      _categoryId = pro?.categoryId;
+      _published = pro?.published ?? false;
       _headline.text = pro?.headline ?? '';
       _bio.text = pro?.bio ?? '';
       _proComunaId = pro?.comunaId ?? account.comunaId;
-      _type = pro?.type ?? ProviderType.independent;
+      _type = pro?.type ??
+          (account.isCompany ? ProviderType.business : ProviderType.independent);
       _savedType = pro?.type;
       _homeService = pro?.type == ProviderType.independent;
       _address.text = pro?.address ?? '';
@@ -111,6 +122,7 @@ class _ProfileFormsState extends State<ProfileForms> {
         fullName: _name.text.trim(),
         phone: normalizePhone(_phone.text)!,
         comunaId: _comunaId,
+        username: _username.text.trim().toLowerCase(),
       ),
       'Datos guardados',
     );
@@ -129,6 +141,8 @@ class _ProfileFormsState extends State<ProfileForms> {
           bio: _bio.text.trim(),
           comunaId: _proComunaId,
           type: _type,
+          categoryId: _categoryId,
+          published: _published,
           address: _type == ProviderType.business ? _address.text.trim() : null,
         ));
         // Releer: cambiar de dirección vuelve la foto a revisión.
@@ -200,6 +214,12 @@ class _ProfileFormsState extends State<ProfileForms> {
             spacing: 12,
             children: [
               TextFormField(
+                controller: _username,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Nombre de usuario'),
+                validator: (v) => (v ?? '').trim().isEmpty ? null : validateUsername(v),
+              ),
+              TextFormField(
                 controller: _name,
                 decoration: const InputDecoration(labelText: 'Nombre completo'),
                 validator: validateName,
@@ -237,8 +257,8 @@ class _ProfileFormsState extends State<ProfileForms> {
               spacing: 12,
               children: [
                 const Text(
-                  'Tu perfil se guarda, pero todavía no aparece en búsquedas. '
-                  'La publicación de servicios llega en la próxima etapa.',
+                  'Apareces en las búsquedas cuando activas la opción de abajo '
+                  'y se aprueban tus documentos.',
                 ),
                 SegmentedButton<ProviderType>(
                   showSelectedIcon: false,
@@ -260,10 +280,24 @@ class _ProfileFormsState extends State<ProfileForms> {
                   TextFormField(
                     controller: _address,
                     maxLength: 200,
-                    decoration: const InputDecoration(labelText: 'Dirección del local'),
+                    decoration: const InputDecoration(
+                      labelText: 'Dirección del local',
+                      helperText: 'Se mostrará públicamente',
+                    ),
                     validator: (v) =>
                         (v ?? '').trim().length >= 5 ? null : 'Escribe la dirección',
                   ),
+                DropdownButtonFormField<int>(
+                  initialValue: _categoryId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Categoría'),
+                  items: [
+                    for (final c in _categories)
+                      DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  ],
+                  onChanged: (v) => _categoryId = v,
+                  validator: (v) => v == null ? 'Elige una categoría' : null,
+                ),
                 TextFormField(
                   controller: _headline,
                   maxLength: 80,
@@ -284,6 +318,12 @@ class _ProfileFormsState extends State<ProfileForms> {
                   comunas: _comunas,
                   value: _proComunaId,
                   onChanged: (v) => _proComunaId = v,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _published,
+                  onChanged: (v) => setState(() => _published = v),
+                  title: const Text('Aparecer en las búsquedas'),
                 ),
                 FilledButton(
                   onPressed: _busy ? null : _saveProfessional,

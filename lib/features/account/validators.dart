@@ -19,3 +19,8 @@ String? validatePhone(String? v) =>
 
 String? validatePassword(String? v) =>
     (v ?? '').length >= 8 ? null : 'Mínimo 8 caracteres';
+
+String? validateUsername(String? v) =>
+    RegExp(r'^[a-z0-9._]{3,20}$').hasMatch((v ?? '').trim().toLowerCase())
+        ? null
+        : '3 a 20 letras o números, sin espacios';

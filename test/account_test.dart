@@ -1,4 +1,5 @@
 import 'package:conecta/data/account_service.dart';
+import 'package:conecta/data/directory.dart';
 import 'package:conecta/data/provider_types.dart';
 import 'package:conecta/features/account/validators.dart';
 import 'package:conecta/main.dart';
@@ -8,6 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeAccounts implements AccountService {
   bool session = false;
   String? registeredPhone;
+  String? registeredUsername;
+  bool? registeredCompany;
+  String? identifier;
+  @override
+  Future<bool> usernameAvailable(String username) async => true;
+  @override
+  Future<List<Category>> categories() async => const [Category(1, 'Electricidad', 'electricista')];
   ProfessionalData? savedProfessional;
 
   @override
@@ -21,20 +29,32 @@ class FakeAccounts implements AccountService {
     required String fullName,
     required String phone,
     required int comunaId,
+    required String username,
+    required bool isCompany,
   }) async {
+    registeredUsername = username;
+    registeredCompany = isCompany;
     registeredPhone = phone;
     return false;
   }
 
   @override
-  Future<void> signIn(String email, String password) async => session = true;
+  Future<void> signIn(String id, String password) async {
+    identifier = id;
+    session = true;
+  }
+
   @override
   Future<void> signOut() async => session = false;
   @override
   Future<Account> load() async => const Account(
       email: 'prueba@example.com', fullName: 'Persona de Prueba', phone: '+56912345678', comunaId: 1);
   @override
-  Future<void> saveProfile({required String fullName, required String phone, int? comunaId}) async {}
+  Future<void> saveProfile(
+      {required String fullName,
+      required String phone,
+      int? comunaId,
+      String username = ''}) async {}
   @override
   Future<void> saveProfessional(ProfessionalData data) async => savedProfessional = data;
   @override
@@ -82,7 +102,9 @@ void main() {
     final accounts = await openAccount(tester);
     await tapVisible(tester, find.text('Crear una cuenta nueva'));
     Finder field(String label) => find.widgetWithText(TextFormField, label);
-    await tester.enterText(field('Nombre completo'), 'Persona de Prueba');
+    await tapVisible(tester, find.text('Empresa'));
+    await tester.enterText(field('Nombre de usuario'), 'Mi.Local');
+    await tester.enterText(field('Nombre de la empresa'), 'Persona de Prueba');
     await tester.enterText(field('Teléfono'), '912345678');
     await tester.enterText(field('Correo'), 'prueba@example.com');
     await tester.enterText(field('Contraseña'), 'clave-segura');
@@ -91,25 +113,30 @@ void main() {
     await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Crear cuenta'));
     expect(accounts.registeredPhone, '+56912345678');
+    expect(accounts.registeredUsername, 'mi.local');
+    expect(accounts.registeredCompany, isTrue);
     expect(find.textContaining('Revisa tu correo'), findsOneWidget);
   });
 
   testWidgets('ingresa y activa el modo profesional', (tester) async {
     final accounts = await openAccount(tester);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Usuario o correo'), 'mi.local');
     await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
     await tapVisible(tester, find.text('Quiero ofrecer servicios'));
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
     await tapVisible(tester, find.byType(CheckboxListTile));
+    await tapVisible(tester, find.byType(DropdownButtonFormField<int>).at(1));
+    await tester.tap(find.text('Electricidad').last);
+    await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Guardar perfil profesional'));
     expect(accounts.savedProfessional?.headline, 'Electricista');
   });
 
   testWidgets('un negocio guarda la dirección y envía la foto', (tester) async {
     final accounts = await openAccount(tester);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Usuario o correo'), 'mi.local');
     await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
     await tapVisible(tester, find.text('Quiero ofrecer servicios'));
@@ -118,6 +145,9 @@ void main() {
         find.widgetWithText(TextFormField, 'Dirección del local'), 'Calle de Prueba 123');
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Taller');
+    await tapVisible(tester, find.byType(DropdownButtonFormField<int>).at(1));
+    await tester.tap(find.text('Electricidad').last);
+    await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Guardar perfil profesional'));
     expect(accounts.savedProfessional?.type, ProviderType.business);
     expect(accounts.savedProfessional?.address, 'Calle de Prueba 123');
@@ -128,7 +158,7 @@ void main() {
   testWidgets('un administrador aprueba un documento', (tester) async {
     final accounts = await openAccount(tester);
     accounts.admin = true;
-    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Usuario o correo'), 'mi.local');
     await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
     await tapVisible(tester, find.text('Panel de administrador'));

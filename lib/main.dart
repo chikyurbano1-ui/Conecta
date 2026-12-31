@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme.dart';
 import 'data/account_service.dart';
+import 'data/directory.dart';
 import 'features/home/home_screen.dart';
 
 // Se entregan al compilar con --dart-define. La clave "anon/publishable" es
@@ -19,22 +20,34 @@ Future<void> main() async {
   runApp(ConectaApp(
     loadCategories: configured ? _categoriesFromSupabase : null,
     accounts: configured ? SupabaseAccountService() : null,
+    search: configured ? _searchProviders : null,
   ));
 }
 
-Future<List<String>> _categoriesFromSupabase() async {
-  final rows = await Supabase.instance.client
-      .from('categories')
-      .select('name')
-      .eq('is_active', true)
-      .order('sort_order', ascending: true);
-  return [for (final row in rows) row['name'] as String];
+Future<List<Category>> _categoriesFromSupabase() => SupabaseAccountService().categories();
+
+Future<List<Provider>> _searchProviders(int? categoryId, String query) async {
+  final rows = await Supabase.instance.client.rpc<List<dynamic>>('search_providers',
+      params: {'p_category': categoryId, 'p_query': query});
+  return [
+    for (final r in rows.cast<Map<String, dynamic>>())
+      Provider(
+        name: r['name'] as String,
+        headline: r['headline'] as String,
+        bio: (r['bio'] as String?) ?? '',
+        comuna: (r['comuna'] as String?) ?? '',
+        category: (r['category'] as String?) ?? '',
+        address: r['address'] as String?,
+      )
+  ];
 }
 
 class ConectaApp extends StatelessWidget {
-  const ConectaApp({super.key, this.loadCategories, this.accounts});
+  const ConectaApp({super.key, this.loadCategories, this.accounts, this.search});
 
-  final Future<List<String>> Function()? loadCategories;
+  final ProviderSearch? search;
+
+  final Future<List<Category>> Function()? loadCategories;
 
   final AccountService? accounts;
 
@@ -43,6 +56,6 @@ class ConectaApp extends StatelessWidget {
         title: 'CONECTA',
         debugShowCheckedModeBanner: false,
         theme: conectaTheme,
-        home: HomeScreen(loadCategories: loadCategories, accounts: accounts),
+        home: HomeScreen(loadCategories: loadCategories, accounts: accounts, search: search),
       );
 }

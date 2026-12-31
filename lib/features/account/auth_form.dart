@@ -20,6 +20,8 @@ class _AuthFormState extends State<AuthForm> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
+  final _username = TextEditingController();
+  bool _company = false;
   final _password = TextEditingController();
   int? _comunaId;
   List<Comuna> _comunas = const [];
@@ -29,7 +31,7 @@ class _AuthFormState extends State<AuthForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _email, _password]) {
+    for (final c in [_name, _phone, _email, _password, _username]) {
       c.dispose();
     }
     super.dispose();
@@ -61,12 +63,19 @@ class _AuthFormState extends State<AuthForm> {
     try {
       final email = _email.text.trim();
       if (_registering) {
+        final username = _username.text.trim().toLowerCase();
+        if (!await widget.accounts.usernameAvailable(username)) {
+          if (mounted) showMessage(context, 'Ese nombre de usuario ya está ocupado.');
+          return;
+        }
         final signedIn = await widget.accounts.signUp(
           email: email,
           password: _password.text,
           fullName: _name.text.trim(),
           phone: normalizePhone(_phone.text)!,
           comunaId: _comunaId!,
+          username: username,
+          isCompany: _company,
         );
         if (!mounted) return;
         if (signedIn) {
@@ -99,9 +108,25 @@ class _AuthFormState extends State<AuthForm> {
           children: [
             if (_notice != null) Text(_notice!),
             if (_registering) ...[
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Miembro')),
+                  ButtonSegment(value: true, label: Text('Empresa')),
+                ],
+                selected: {_company},
+                onSelectionChanged: (v) => setState(() => _company = v.first),
+              ),
+              TextFormField(
+                controller: _username,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Nombre de usuario'),
+                validator: validateUsername,
+              ),
               TextFormField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Nombre completo'),
+                decoration: InputDecoration(
+                    labelText: _company ? 'Nombre de la empresa' : 'Nombre completo'),
                 validator: validateName,
               ),
               TextFormField(
@@ -120,8 +145,11 @@ class _AuthFormState extends State<AuthForm> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Correo'),
-              validator: validateEmail,
+              decoration: InputDecoration(
+                  labelText: _registering ? 'Correo' : 'Usuario o correo'),
+              validator: _registering
+                  ? validateEmail
+                  : (v) => (v ?? '').trim().isEmpty ? 'Escribe tu usuario o correo' : null,
             ),
             TextFormField(
               controller: _password,

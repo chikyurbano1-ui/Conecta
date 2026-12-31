@@ -2,23 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../data/account_service.dart';
+import '../../data/directory.dart';
 import '../account/account_screen.dart';
+import '../search/providers_screen.dart';
 
-/// Inicio de la Etapa 1: muestra las categorías reales de la base de datos.
-/// El filtro actúa solo sobre categorías; la búsqueda de servicios es Etapa 3.
+/// Inicio: categorías reales y búsqueda de profesionales verificados.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadCategories, this.accounts});
+  const HomeScreen({super.key, this.loadCategories, this.accounts, this.search});
+
+  final ProviderSearch? search;
 
   final AccountService? accounts;
 
-  final Future<List<String>> Function()? loadCategories;
+  final Future<List<Category>> Function()? loadCategories;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  Future<List<String>>? _categories;
+  Future<List<Category>>? _categories;
   String _query = '';
 
   @override
@@ -61,20 +64,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   TextField(
-                    onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                    onChanged: (v) => setState(() => _query = v.trim()),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (v) => _open(v.trim(), query: v.trim()),
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Filtrar categorías',
+                      hintText: 'Buscar: electricista, barbero…',
                     ),
                   ),
+                  if (_query.isNotEmpty && widget.search != null)
+                    TextButton.icon(
+                      onPressed: () => _open(_query, query: _query),
+                      icon: const Icon(Icons.person_search),
+                      label: Text('Ver profesionales: $_query'),
+                    ),
                   const SizedBox(height: 24),
                   Text('Categorías', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 12),
                   _buildCategories(),
                   const SizedBox(height: 24),
                   const Text(
-                    'Versión en construcción: la búsqueda de profesionales y '
-                    'las contrataciones todavía no están disponibles.',
+                    'Versión en construcción: contratar y chatear todavía '
+                    'no está disponible.',
                   ),
                 ],
               ),
@@ -83,11 +94,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
+  void _open(String title, {int? categoryId, String query = ''}) {
+    final search = widget.search;
+    if (search == null || title.isEmpty) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ProvidersScreen(
+        search: search,
+        title: title,
+        categoryId: categoryId,
+        query: query,
+      ),
+    ));
+  }
+
   Widget _buildCategories() {
     if (_categories == null) {
       return const Text('Falta configurar la conexión con Supabase.');
     }
-    return FutureBuilder<List<String>>(
+    return FutureBuilder<List<Category>>(
       future: _categories,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
@@ -99,19 +123,21 @@ class _HomeScreenState extends State<HomeScreen> {
             TextButton(onPressed: _retry, child: const Text('Reintentar')),
           ]);
         }
-        final names = snapshot.data!
-            .where((n) => n.toLowerCase().contains(_query))
-            .toList();
-        if (names.isEmpty) return const Text('No hay categorías que coincidan.');
+        final found = snapshot.data!.where((c) => c.matches(_query)).toList();
+        if (found.isEmpty) return const Text('No hay categorías que coincidan.');
         return Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final name in names)
+            for (final category in found)
               Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Text(name),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _open(category.name, categoryId: category.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Text(category.name),
+                  ),
                 ),
               ),
           ],

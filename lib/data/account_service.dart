@@ -1,6 +1,7 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'directory.dart';
 import 'provider_types.dart';
 
 class Comuna {
@@ -16,7 +17,11 @@ class ProfessionalData {
     this.comunaId,
     this.type = ProviderType.independent,
     this.address,
+    this.categoryId,
+    this.published = false,
   });
+  final int? categoryId;
+  final bool published;
   final ProviderType type;
   final String? address;
   final String headline;
@@ -32,11 +37,15 @@ class Account {
     this.comunaId,
     this.professional,
     this.documents = const {},
+    this.username = '',
+    this.isCompany = false,
   });
 
   /// Estado del último documento de cada tipo: pending, verified o rejected.
   final Map<String, String> documents;
   final String email;
+  final String username;
+  final bool isCompany;
   final String fullName;
   final String phone;
   final int? comunaId;
@@ -75,11 +84,18 @@ abstract interface class AccountService {
     required String fullName,
     required String phone,
     required int comunaId,
+    required String username,
+    required bool isCompany,
   });
-  Future<void> signIn(String email, String password);
+  Future<bool> usernameAvailable(String username);
+  Future<List<Category>> categories();
+
+  /// Acepta correo o nombre de usuario.
+  Future<void> signIn(String identifier, String password);
   Future<void> signOut();
   Future<Account> load();
-  Future<void> saveProfile({required String fullName, required String phone, int? comunaId});
+  Future<void> saveProfile(
+      {required String fullName, required String phone, int? comunaId, String username});
   Future<void> saveProfessional(ProfessionalData data);
 
   /// Devuelve false si la persona no eligió ninguna foto.
@@ -118,7 +134,9 @@ class SupabaseAccountService implements AccountService {
         _ => 'No se pudo completar (${e.code ?? e.statusCode}).',
       });
     } on PostgrestException catch (e) {
-      throw AccountError('No se pudo guardar (${e.code}).');
+      throw AccountError(e.code == '23505'
+          ? 'Ese nombre de usuario ya está ocupado.'
+          : 'No se pudo guardar (${e.code}).');
     }
   }
 
@@ -139,20 +157,61 @@ class SupabaseAccountService implements AccountService {
     required String fullName,
     required String phone,
     required int comunaId,
+    required String username,
+    required bool isCompany,
   }) =>
       _guard(() async {
         final response = await _db.auth.signUp(
           email: email,
           password: password,
-          data: {'full_name': fullName, 'phone': phone, 'comuna_id': comunaId},
+          data: {
+            'full_name': fullName,
+            'phone': phone,
+            'comuna_id': comunaId,
+            'username': username,
+            'account_kind': isCompany ? 'company' : 'member',
+          },
           emailRedirectTo: Uri.base.removeFragment().toString().split('?').first,
         );
         return response.session != null;
       });
 
   @override
-  Future<void> signIn(String email, String password) =>
-      _guard(() => _db.auth.signInWithPassword(email: email, password: password));
+  Future<void> signIn(String identifier, String password) => _guard(() async {
+        if (identifier.contains('@')) {
+          await _db.auth.signInWithPassword(email: identifier, password: password);
+          return;
+        }
+        try {
+          final response = await _db.functions
+              .invoke('ingresar', body: {'username': identifier, 'password': password});
+          final data = response.data as Map<String, dynamic>;
+          await _db.auth.setSession(data['refresh_token'] as String);
+        } on FunctionException catch (e) {
+          throw AccountError(switch (e.status) {
+            401 => 'Usuario o contraseña incorrectos.',
+            429 => 'Demasiados intentos. Espera 15 minutos o entra con tu correo.',
+            _ => 'No se pudo ingresar. Prueba con tu correo.',
+          });
+        }
+      });
+
+  @override
+  Future<bool> usernameAvailable(String username) => _guard(
+      () => _db.rpc<bool>('username_available', params: {'p_username': username}));
+
+  @override
+  Future<List<Category>> categories() => _guard(() async {
+        final rows = await _db
+            .from('categories')
+            .select('id, name, keywords')
+            .eq('is_active', true)
+            .order('sort_order', ascending: true);
+        return [
+          for (final r in rows)
+            Category(r['id'] as int, r['name'] as String, r['keywords'] as String)
+        ];
+      });
 
   @override
   Future<void> signOut() => _guard(() => _db.auth.signOut());
@@ -161,12 +220,13 @@ class SupabaseAccountService implements AccountService {
   Future<Account> load() => _guard(() async {
         final id = _uid;
         final profile =
-            await _db.from('profiles').select('full_name, comuna_id').eq('id', id).single();
+            await _db.from('profiles').select('full_name, comuna_id, username, account_kind').eq('id', id).single();
         final private =
             await _db.from('private_profiles').select('phone').eq('user_id', id).single();
         final pro = await _db
             .from('professional_profiles')
-            .select('headline, bio, comuna_id, provider_type, business_address')
+            .select(
+                'headline, bio, comuna_id, provider_type, business_address, category_id, is_published')
             .eq('user_id', id)
             .maybeSingle();
         final rows = await _db
@@ -178,6 +238,8 @@ class SupabaseAccountService implements AccountService {
           documents: {for (final r in rows) r['kind'] as String: r['status'] as String},
           email: _db.auth.currentUser?.email ?? '',
           fullName: profile['full_name'] as String,
+          username: (profile['username'] as String?) ?? '',
+          isCompany: profile['account_kind'] == 'company',
           phone: (private['phone'] as String?) ?? '',
           comunaId: profile['comuna_id'] as int?,
           professional: pro == null
@@ -188,17 +250,27 @@ class SupabaseAccountService implements AccountService {
                   comunaId: pro['comuna_id'] as int?,
                   type: ProviderType.values.byName(pro['provider_type'] as String),
                   address: pro['business_address'] as String?,
+                  categoryId: pro['category_id'] as int?,
+                  published: pro['is_published'] as bool,
                 ),
         );
       });
 
   @override
-  Future<void> saveProfile({required String fullName, required String phone, int? comunaId}) =>
+  Future<void> saveProfile(
+          {required String fullName,
+          required String phone,
+          int? comunaId,
+          String username = ''}) =>
       _guard(() async {
         final id = _uid;
         await _db
             .from('profiles')
-            .update({'full_name': fullName, 'comuna_id': comunaId}).eq('id', id);
+            .update({
+          'full_name': fullName,
+          'comuna_id': comunaId,
+          if (username.isNotEmpty) 'username': username,
+        }).eq('id', id);
         await _db.from('private_profiles').update({'phone': phone}).eq('user_id', id);
       });
 
@@ -209,6 +281,8 @@ class SupabaseAccountService implements AccountService {
           'headline': data.headline,
           'bio': data.bio,
           'comuna_id': data.comunaId,
+          'category_id': data.categoryId,
+          'is_published': data.published,
           'provider_type': data.type.name,
           'business_address': data.type == ProviderType.business ? data.address : null,
         };
