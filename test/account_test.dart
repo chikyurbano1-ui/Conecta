@@ -80,7 +80,7 @@ void main() {
     final accounts = await openAccount(tester);
     await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'prueba@example.com');
     await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
-    await tapVisible(tester, find.text('Ingresar').last);
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
     await tapVisible(tester, find.text('Quiero ofrecer servicios'));
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
