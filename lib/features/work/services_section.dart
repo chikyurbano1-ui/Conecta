@@ -39,6 +39,8 @@ class _ServicesSectionState extends State<ServicesSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Mis servicios', style: Theme.of(context).textTheme.titleMedium),
+          const Text('Lo que ofreces y cuánto cobras, por ejemplo: '
+              '«Corte de pelo, \$8.000». Los clientes lo ven en tu perfil.'),
           FutureBuilder<List<ServiceItem>>(
             future: _services,
             builder: (context, snapshot) => Column(children: [

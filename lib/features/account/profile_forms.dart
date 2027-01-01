@@ -331,24 +331,34 @@ class _ProfileFormsState extends State<ProfileForms> {
                   child: const Text('Guardar perfil profesional'),
                 ),
                 if (_savedType == _type && _savedCategory == _categoryId) ...[
-                  Text(
-                    _required.keys.every((k) => _documents[k] == 'verified')
-                        ? 'Documentos verificados.'
-                        : 'Cuenta sin verificar. Sube una foto de cada documento.',
-                  ),
-                  for (final MapEntry(key: kind, value: title) in _required.entries) ...[
-                    Text('$title: ${switch (_documents[kind]) {
-                      'verified' => 'verificado',
-                      'rejected' => 'rechazado, sube otro',
-                      'pending' => 'en revisión',
-                      _ => 'falta',
-                    }}'),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _upload(kind, title),
-                      child: Text('Subir: $title'),
-                    ),
+                  if (_required.keys.every((k) => _documents[k] == 'verified'))
+                    const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.verified),
+                      title: Text('Documentos verificados'),
+                    )
+                  else ...[
+                    const Text('Cuenta sin verificar. Sube una foto de cada documento.'),
+                    // Lo ya aprobado no se vuelve a mostrar.
+                    for (final MapEntry(key: kind, value: title) in _required.entries)
+                      if (_documents[kind] != 'verified') ...[
+                        Text(
+                          '$title: ${switch (_documents[kind]) {
+                            'rejected' => 'rechazado, sube otro',
+                            'pending' => 'en revisión',
+                            _ => 'falta',
+                          }}',
+                          style: _documents[kind] == 'rejected'
+                              ? TextStyle(color: Theme.of(context).colorScheme.error)
+                              : null,
+                        ),
+                        OutlinedButton(
+                          onPressed: _busy ? null : () => _upload(kind, title),
+                          child: Text('Subir: $title'),
+                        ),
+                      ],
+                    const Text('Solo tú y los administradores ven estas fotos.'),
                   ],
-                  const Text('Solo tú y los administradores ven estas fotos.'),
                 ],
                 if (_savedType != null) ServicesSection(work: widget.accounts.work),
               ],

@@ -113,6 +113,11 @@ class FakeAccounts implements AccountService {
   Future<void> saveProfessional(ProfessionalData data) async => savedProfessional = data;
   @override
   Future<bool> pickAndUploadDocument(String kind, String title) async => true;
+  final inbox = <Notice>[];
+  @override
+  Future<List<Notice>> notices() async => List.of(inbox);
+  @override
+  Future<void> markNoticesRead() async => inbox.clear();
   bool admin = false;
   final reviewed = <String>[];
   @override
@@ -254,5 +259,19 @@ void main() {
     await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Solicitudes por revisar (1)'));
     expect(find.text('Aprobar'), findsOneWidget);
+  });
+
+  testWidgets('el usuario ve el aviso de rechazo', (tester) async {
+    final accounts = FakeAccounts()
+      ..session = true
+      ..inbox.add(const Notice('Rechazado: Patente municipal'));
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+    await tapVisible(tester, find.byTooltip('Avisos'));
+    expect(find.text('Rechazado: Patente municipal'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsNothing);
   });
 }

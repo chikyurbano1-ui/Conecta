@@ -223,3 +223,16 @@ select expect_rows('select 1 from support_threads() where waiting', 1, 'el admin
 insert into support_messages (user_id, sender_id, body)
 values ('88888888-8888-8888-8888-888888888882', '99999999-9999-9999-9999-999999999992', 'Hola');
 reset role;
+
+-- Avisos (0012).
+set role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888882', false);
+select expect_rows($q$select 1 from notifications where kind = 'support_reply'$q$, 1, 'llega el aviso de soporte');
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888883', false);
+select expect_rows($q$select 1 from notifications where kind = 'support_reply'$q$, 0, 'nadie lee avisos ajenos');
+reset role;
+do $$ begin
+  if not exists (select 1 from notifications where kind like 'document_%') then
+    raise exception 'FALLO: la revisión de documentos no avisó';
+  end if;
+end $$;

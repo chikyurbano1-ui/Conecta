@@ -5,6 +5,7 @@ import '../../data/account_service.dart';
 import '../../data/directory.dart';
 import '../account/account_screen.dart';
 import '../account/admin_screen.dart';
+import '../account/notices_screen.dart';
 import '../search/providers_screen.dart';
 import '../work/bookings_screen.dart';
 import '../work/chats_screen.dart';
@@ -30,26 +31,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Documentos pendientes; null si quien mira no es administrador.
   int? _pending;
+  int _unread = 0;
 
   @override
   void initState() {
     super.initState();
     _categories = widget.loadCategories?.call();
-    _checkAdmin();
+    _refresh();
   }
 
-  Future<void> _checkAdmin() async {
+  /// Avisos sin leer y, para administradores, solicitudes pendientes.
+  Future<void> _refresh() async {
     final accounts = widget.accounts;
     if (accounts == null) return;
     int? pending;
+    var unread = 0;
     try {
+      if (accounts.signedIn) {
+        unread = (await accounts.notices()).where((n) => !n.read).length;
+      }
       if (accounts.signedIn && await accounts.isAdmin()) {
         pending = (await accounts.pendingDocuments()).length;
       }
     } catch (_) {
       // Sin conexión: no se muestra el acceso; se reintenta al volver.
     }
-    if (mounted) setState(() => _pending = pending);
+    if (mounted) {
+      setState(() {
+        _pending = pending;
+        _unread = unread;
+      });
+    }
   }
 
   void _retry() => setState(() {
@@ -61,6 +73,15 @@ class _HomeScreenState extends State<HomeScreen> {
         appBar: AppBar(
           actions: [
             if (widget.accounts case final accounts?) ...[
+              IconButton(
+                tooltip: 'Avisos',
+                icon: Badge(
+                  isLabelVisible: _unread > 0,
+                  label: Text('$_unread'),
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+                onPressed: () => _private(accounts, NoticesScreen(accounts: accounts)),
+              ),
               IconButton(
                 tooltip: 'Mis contrataciones',
                 icon: const Icon(Icons.event_note_outlined),
@@ -78,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   await Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => AccountScreen(accounts: accounts),
                   ));
-                  await _checkAdmin();
+                  await _refresh();
                 },
               ),
             ],
@@ -105,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         await Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => AdminScreen(accounts: widget.accounts!),
                         ));
-                        await _checkAdmin();
+                        await _refresh();
                       },
                       icon: const Icon(Icons.fact_check_outlined),
                       label: Text('Solicitudes por revisar ($pending)'),
@@ -175,7 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => accounts.signedIn ? screen : AccountScreen(accounts: accounts),
     ));
-    await _checkAdmin();
+    await _refresh();
   }
 
   Widget _buildCategories() {

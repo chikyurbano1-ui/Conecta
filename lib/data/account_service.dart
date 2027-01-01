@@ -60,6 +60,12 @@ class AccountError implements Exception {
   final String message;
 }
 
+class Notice {
+  const Notice(this.text, {this.read = false});
+  final String text;
+  final bool read;
+}
+
 class PendingDocument {
   const PendingDocument({
     required this.id,
@@ -103,6 +109,9 @@ abstract interface class AccountService {
 
   /// Devuelve false si la persona no eligió ninguna foto.
   Future<bool> pickAndUploadDocument(String kind, String title);
+
+  Future<List<Notice>> notices();
+  Future<void> markNoticesRead();
 
   Future<bool> isAdmin();
   Future<List<PendingDocument>> pendingDocuments();
@@ -333,6 +342,28 @@ class SupabaseAccountService implements AccountService {
         });
         return true;
       });
+
+  @override
+  Future<List<Notice>> notices() => _guard(() async {
+        final rows = await _db
+            .from('notifications')
+            .select('payload, read_at')
+            .eq('user_id', _uid)
+            .order('id')
+            .limit(50);
+        return [
+          for (final r in rows)
+            Notice((r['payload'] as Map<String, dynamic>)['text'] as String? ?? 'Aviso',
+                read: r['read_at'] != null)
+        ];
+      });
+
+  @override
+  Future<void> markNoticesRead() => _guard(() => _db
+      .from('notifications')
+      .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+      .eq('user_id', _uid)
+      .isFilter('read_at', null));
 
   @override
   Future<bool> isAdmin() => _guard(() async {
