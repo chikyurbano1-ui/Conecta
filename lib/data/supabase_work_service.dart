@@ -57,12 +57,13 @@ class SupabaseWorkService implements WorkService {
       _guard(() => _db.from('services').update({'is_active': false}).eq('id', id));
 
   @override
-  Future<void> book(String serviceId, DateTime when, String note) => _guard(() => _db.rpc<dynamic>(
+  Future<void> book(String serviceId, DateTime when, String note, String payment) => _guard(() => _db.rpc<dynamic>(
       'create_booking',
       params: {
         'p_service': serviceId,
         'p_scheduled_at': when.toUtc().toIso8601String(),
         'p_note': note,
+        'p_payment': payment,
       }));
 
   @override
@@ -80,6 +81,7 @@ class SupabaseWorkService implements WorkService {
               otherId: r['other_id'] as String,
               otherName: r['other_name'] as String,
               iAmClient: r['i_am_client'] as bool,
+              payment: (r['payment_method'] as String?) ?? 'cash',
             )
         ];
       });

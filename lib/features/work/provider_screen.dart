@@ -65,8 +65,26 @@ class _ProviderScreenState extends State<ProviderScreen> {
     if (time == null || !mounted) return;
     final note = await askText(context, '¿Algo que deba saber?');
     if (note == null || !mounted) return;
+    final payment = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('¿Cómo vas a pagar?'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('Le pagas directo al profesional. La app no cobra.'),
+          ),
+          for (final MapEntry(key: id, value: name) in paymentNames.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, id),
+              child: Text(name),
+            ),
+        ],
+      ),
+    );
+    if (payment == null || !mounted) return;
     final when = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-    if (await guarded(context, () => widget.accounts.work.book(service.id, when, note)) &&
+    if (await guarded(context, () => widget.accounts.work.book(service.id, when, note, payment)) &&
         mounted) {
       showMessage(context, 'Solicitud enviada. Queda pendiente.');
     }
@@ -75,6 +93,8 @@ class _ProviderScreenState extends State<ProviderScreen> {
   @override
   Widget build(BuildContext context) {
     final p = widget.provider;
+    // Nadie chatea ni se contrata a sí mismo.
+    final mine = widget.accounts.signedIn && widget.accounts.work.myId == p.id;
     return Scaffold(
       appBar: AppBar(title: Text(p.name)),
       body: ListView(
@@ -92,11 +112,15 @@ class _ProviderScreenState extends State<ProviderScreen> {
           for (final line in [p.comuna, p.address ?? '', p.bio])
             if (line.isNotEmpty) Text(line),
           const SizedBox(height: 12),
-          FilledButton.tonalIcon(
-            onPressed: _chat,
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: const Text('Chatear'),
-          ),
+          if (mine)
+            const Text('Este es tu perfil: así lo ven los clientes. '
+                'Agrega servicios en Mi cuenta para que puedan contratarte.')
+          else
+            FilledButton.tonalIcon(
+              onPressed: _chat,
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Chatear'),
+            ),
           const SizedBox(height: 20),
           Text('Servicios', style: Theme.of(context).textTheme.titleMedium),
           FutureBuilder<List<ServiceItem>>(
@@ -121,10 +145,12 @@ class _ProviderScreenState extends State<ProviderScreen> {
                     child: ListTile(
                       title: Text(s.title),
                       subtitle: Text(s.price == null ? 'A cotizar' : money(s.price!)),
-                      trailing: FilledButton(
-                        onPressed: () => _book(s),
-                        child: const Text('Contratar'),
-                      ),
+                      trailing: mine
+                          ? null
+                          : FilledButton(
+                              onPressed: () => _book(s),
+                              child: const Text('Contratar'),
+                            ),
                     ),
                   ),
               ]);

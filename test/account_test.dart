@@ -20,7 +20,7 @@ class FakeWork implements WorkService {
   @override
   Future<void> removeService(String id) async {}
   @override
-  Future<void> book(String serviceId, DateTime when, String note) async {}
+  Future<void> book(String serviceId, DateTime when, String note, String payment) async {}
   @override
   Future<List<Booking>> myBookings() async => [
         Booking(

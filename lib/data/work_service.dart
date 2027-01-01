@@ -7,6 +7,14 @@ class ServiceItem {
   final int? price;
 }
 
+/// Formas de pago que el cliente puede indicar; la app no cobra.
+const paymentNames = {
+  'mercado_pago': 'Mercado Pago',
+  'banco_estado': 'BancoEstado',
+  'tenpo': 'Tenpo',
+  'cash': 'Efectivo',
+};
+
 class Booking {
   const Booking({
     required this.id,
@@ -18,7 +26,9 @@ class Booking {
     required this.iAmClient,
     this.note = '',
     this.price,
+    this.payment = 'cash',
   });
+  final String payment;
   final String id;
   final String status;
   final DateTime when;
@@ -50,7 +60,7 @@ abstract interface class WorkService {
   Future<List<ServiceItem>> servicesOf(String professionalId);
   Future<void> addService(String title, int? price);
   Future<void> removeService(String id);
-  Future<void> book(String serviceId, DateTime when, String note);
+  Future<void> book(String serviceId, DateTime when, String note, String payment);
   Future<List<Booking>> myBookings();
   Future<void> changeStatus(String bookingId, String status);
   Future<void> quote(String bookingId, int amount);

@@ -248,3 +248,10 @@ values ('88888888-8888-8888-8888-888888888883', '88888888-8888-8888-8888-8888888
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999992', false);
 select expect_rows($q$select 1 from notifications where kind = 'report'$q$, 1, 'la denuncia avisa al administrador');
 reset role;
+
+-- Forma de pago (0014).
+do $$ begin
+  if exists (select 1 from bookings where payment_method <> 'cash') then
+    raise exception 'FALLO: las contrataciones sin forma de pago deben quedar en efectivo';
+  end if;
+end $$;

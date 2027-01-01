@@ -123,6 +123,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   Text('${b.iAmClient ? 'Profesional' : 'Cliente'}: ${b.otherName}'),
                   Text(dateTimeText(b.when)),
                   Text(b.price == null ? 'Precio por definir' : money(b.price!)),
+                  Text('Pago: ${paymentNames[b.payment] ?? b.payment}'),
                   if (b.note.isNotEmpty) Text(b.note),
                   Wrap(spacing: 8, children: _actions(b)),
                 ],
