@@ -5,6 +5,8 @@ import '../../data/account_service.dart';
 import '../../data/directory.dart';
 import '../account/account_screen.dart';
 import '../search/providers_screen.dart';
+import '../work/bookings_screen.dart';
+import '../work/chats_screen.dart';
 
 /// Inicio: categorías reales y búsqueda de profesionales verificados.
 class HomeScreen extends StatefulWidget {
@@ -38,7 +40,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           actions: [
-            if (widget.accounts case final accounts?)
+            if (widget.accounts case final accounts?) ...[
+              IconButton(
+                tooltip: 'Mis contrataciones',
+                icon: const Icon(Icons.event_note_outlined),
+                onPressed: () => _private(accounts, BookingsScreen(work: accounts.work)),
+              ),
+              IconButton(
+                tooltip: 'Mis chats',
+                icon: const Icon(Icons.chat_bubble_outline),
+                onPressed: () => _private(accounts, ChatsScreen(work: accounts.work)),
+              ),
               IconButton(
                 tooltip: 'Mi cuenta',
                 icon: const Icon(Icons.person_outline),
@@ -46,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   builder: (_) => AccountScreen(accounts: accounts),
                 )),
               ),
+            ],
           ],
           title: const Text(
             'CONECTA',
@@ -87,8 +100,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   _buildCategories(),
                   const SizedBox(height: 24),
                   const Text(
-                    'Versión en construcción: contratar y chatear todavía '
-                    'no está disponible.',
+                    'Versión en construcción: los pagos dentro de la app '
+                    'todavía no están disponibles.',
                   ),
                 ],
               ),
@@ -103,10 +116,18 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ProvidersScreen(
         search: search,
+        accounts: widget.accounts,
         title: title,
         categoryId: categoryId,
         query: query,
       ),
+    ));
+  }
+
+  /// Pantallas que requieren sesión: sin ella se abre el ingreso.
+  void _private(AccountService accounts, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => accounts.signedIn ? screen : AccountScreen(accounts: accounts),
     ));
   }
 

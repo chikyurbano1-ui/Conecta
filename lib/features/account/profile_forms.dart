@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
 import '../../data/provider_types.dart';
+import '../work/services_section.dart';
 import 'account_screen.dart';
 import 'admin_screen.dart';
 import 'comuna_field.dart';
@@ -23,11 +24,11 @@ class _ProfileFormsState extends State<ProfileForms> {
   final _pro = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _headline = TextEditingController();
   final _bio = TextEditingController();
   final _username = TextEditingController();
   List<Category> _categories = const [];
   int? _categoryId;
+  int? _savedCategory;
   bool _published = false;
   final _address = TextEditingController();
   ProviderType _type = ProviderType.independent;
@@ -52,7 +53,7 @@ class _ProfileFormsState extends State<ProfileForms> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _headline, _bio, _address, _username]) {
+    for (final c in [_name, _phone, _bio, _address, _username]) {
       c.dispose();
     }
     super.dispose();
@@ -81,7 +82,7 @@ class _ProfileFormsState extends State<ProfileForms> {
       _professional = pro != null || account.isCompany;
       _categoryId = pro?.categoryId;
       _published = pro?.published ?? false;
-      _headline.text = pro?.headline ?? '';
+      _savedCategory = pro?.categoryId;
       _bio.text = pro?.bio ?? '';
       _proComunaId = pro?.comunaId ?? account.comunaId;
       _type = pro?.type ??
@@ -137,7 +138,8 @@ class _ProfileFormsState extends State<ProfileForms> {
     await _run(
       () async {
         await widget.accounts.saveProfessional(ProfessionalData(
-          headline: _headline.text.trim(),
+          // El oficio es la categoría elegida.
+          headline: _categories.firstWhere((c) => c.id == _categoryId).name,
           bio: _bio.text.trim(),
           comunaId: _proComunaId,
           type: _type,
@@ -150,6 +152,7 @@ class _ProfileFormsState extends State<ProfileForms> {
         if (mounted) {
           setState(() {
             _savedType = _type;
+            _savedCategory = _categoryId;
             _documents = account.documents;
           });
         }
@@ -173,6 +176,13 @@ class _ProfileFormsState extends State<ProfileForms> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Documentos según el tipo, más el título si la categoría lo exige.
+  Map<String, String> get _required => {
+        ..._type.documents,
+        if (_categories.any((c) => c.id == _categoryId && c.requiresTitle))
+          'certificate': 'Título profesional',
+      };
 
   Future<void> _signOut() async {
     await _run(widget.accounts.signOut, 'Sesión cerrada');
@@ -295,17 +305,8 @@ class _ProfileFormsState extends State<ProfileForms> {
                     for (final c in _categories)
                       DropdownMenuItem(value: c.id, child: Text(c.name)),
                   ],
-                  onChanged: (v) => _categoryId = v,
+                  onChanged: (v) => setState(() => _categoryId = v),
                   validator: (v) => v == null ? 'Elige una categoría' : null,
-                ),
-                TextFormField(
-                  controller: _headline,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'Oficio o especialidad',
-                  ),
-                  validator: (v) =>
-                      (v ?? '').trim().length >= 3 ? null : 'Mínimo 3 letras',
                 ),
                 TextFormField(
                   controller: _bio,
@@ -329,13 +330,13 @@ class _ProfileFormsState extends State<ProfileForms> {
                   onPressed: _busy ? null : _saveProfessional,
                   child: const Text('Guardar perfil profesional'),
                 ),
-                if (_savedType == _type) ...[
+                if (_savedType == _type && _savedCategory == _categoryId) ...[
                   Text(
-                    _type.documents.keys.every((k) => _documents[k] == 'verified')
+                    _required.keys.every((k) => _documents[k] == 'verified')
                         ? 'Documentos verificados.'
                         : 'Cuenta sin verificar. Sube una foto de cada documento.',
                   ),
-                  for (final MapEntry(key: kind, value: title) in _type.documents.entries) ...[
+                  for (final MapEntry(key: kind, value: title) in _required.entries) ...[
                     Text('$title: ${switch (_documents[kind]) {
                       'verified' => 'verificado',
                       'rejected' => 'rechazado, sube otro',
@@ -349,6 +350,7 @@ class _ProfileFormsState extends State<ProfileForms> {
                   ],
                   const Text('Solo tú y los administradores ven estas fotos.'),
                 ],
+                if (_savedType != null) ServicesSection(work: widget.accounts.work),
               ],
             ),
           ),

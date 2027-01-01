@@ -181,3 +181,28 @@ end $$;
 set role anon;
 select expect_error('select 1 from login_attempts', 'nadie lee los intentos de ingreso');
 reset role;
+
+-- Contratación, chat y título (0010).
+insert into auth.users (id) values ('88888888-8888-8888-8888-888888888881'),
+  ('88888888-8888-8888-8888-888888888882'), ('88888888-8888-8888-8888-888888888883');
+insert into professional_profiles (user_id, headline, comuna_id, is_published, category_id)
+  select '88888888-8888-8888-8888-888888888881', 'Dentista',
+         (select min(id) from comunas), true, id from categories where slug = 'dentista';
+insert into credentials (professional_id, title, document_path, kind, status)
+values ('88888888-8888-8888-8888-888888888881', 'Inicio', '88888888-8888-8888-8888-888888888881/a', 'independent_proof', 'verified');
+do $$ begin
+  if is_listed('88888888-8888-8888-8888-888888888881') then raise exception 'dentista sin título quedó visible'; end if;
+end $$;
+insert into credentials (professional_id, title, document_path, kind, status)
+values ('88888888-8888-8888-8888-888888888881', 'Título', '88888888-8888-8888-8888-888888888881/t', 'certificate', 'verified');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888882', false);
+select open_conversation('88888888-8888-8888-8888-888888888881');
+insert into messages (conversation_id, sender_id, body)
+  select open_conversation('88888888-8888-8888-8888-888888888881'), '88888888-8888-8888-8888-888888888882', 'Hola';
+select expect_rows('select 1 from my_conversations()', 1, 'el cliente ve su chat');
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888883', false);
+select expect_rows('select 1 from my_conversations()', 0, 'un tercero no ve el chat');
+select expect_rows('select 1 from my_bookings()', 0, 'un tercero no ve trabajos');
+select expect_error($q$select open_conversation('88888888-8888-8888-8888-888888888882')$q$, 'no se escribe a clientes desconocidos');
+reset role;

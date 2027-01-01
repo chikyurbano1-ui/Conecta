@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../data/account_service.dart';
 import '../../data/directory.dart';
+import '../work/provider_screen.dart';
 
 /// Profesionales verificados de una categoría o de una búsqueda.
 class ProvidersScreen extends StatefulWidget {
@@ -8,11 +10,13 @@ class ProvidersScreen extends StatefulWidget {
     super.key,
     required this.search,
     required this.title,
+    this.accounts,
     this.categoryId,
     this.query = '',
   });
 
   final ProviderSearch search;
+  final AccountService? accounts;
   final String title;
   final int? categoryId;
   final String query;
@@ -60,6 +64,12 @@ class _ProvidersScreenState extends State<ProvidersScreen> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Card(
                       child: ListTile(
+                        onTap: widget.accounts == null
+                            ? null
+                            : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                                  builder: (_) => ProviderScreen(
+                                      accounts: widget.accounts!, provider: p),
+                                )),
                         leading: const Icon(Icons.verified_outlined),
                         title: Text('${p.headline} · ${p.name}'),
                         subtitle: Text([p.category, p.comuna, p.address ?? '', p.bio]
@@ -68,7 +78,7 @@ class _ProvidersScreenState extends State<ProvidersScreen> {
                       ),
                     ),
                   ),
-                const Text('Contratar y chatear todavía no está disponible.'),
+                const Text('Toca un profesional para chatear o contratar.'),
               ],
             );
           },

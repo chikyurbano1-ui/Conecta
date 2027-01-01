@@ -1,5 +1,6 @@
 class Category {
-  const Category(this.id, this.name, [this.keywords = '']);
+  const Category(this.id, this.name, [this.keywords = '', this.requiresTitle = false]);
+  final bool requiresTitle;
   final int id;
   final String name;
   final String keywords;
@@ -17,6 +18,7 @@ String plain(String text) {
 
 class Provider {
   const Provider({
+    this.id = '',
     required this.name,
     required this.headline,
     this.bio = '',
@@ -24,6 +26,7 @@ class Provider {
     this.category = '',
     this.address,
   });
+  final String id;
   final String name;
   final String headline;
   final String bio;

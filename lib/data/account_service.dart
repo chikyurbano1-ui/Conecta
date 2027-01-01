@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'directory.dart';
 import 'provider_types.dart';
+import 'supabase_work_service.dart';
+import 'work_service.dart';
 
 class Comuna {
   const Comuna(this.id, this.name);
@@ -74,6 +76,7 @@ class PendingDocument {
 }
 
 abstract interface class AccountService {
+  WorkService get work;
   bool get signedIn;
   Future<List<Comuna>> comunas();
 
@@ -108,6 +111,9 @@ abstract interface class AccountService {
 }
 
 class SupabaseAccountService implements AccountService {
+  @override
+  final WorkService work = SupabaseWorkService();
+
   SupabaseClient get _db => Supabase.instance.client;
 
   String get _uid {
@@ -204,12 +210,13 @@ class SupabaseAccountService implements AccountService {
   Future<List<Category>> categories() => _guard(() async {
         final rows = await _db
             .from('categories')
-            .select('id, name, keywords')
+            .select('id, name, keywords, requires_title')
             .eq('is_active', true)
             .order('sort_order', ascending: true);
         return [
           for (final r in rows)
-            Category(r['id'] as int, r['name'] as String, r['keywords'] as String)
+            Category(r['id'] as int, r['name'] as String, r['keywords'] as String,
+                r['requires_title'] as bool)
         ];
       });
 

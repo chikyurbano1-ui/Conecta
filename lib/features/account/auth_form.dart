@@ -6,7 +6,16 @@ import 'comuna_field.dart';
 import 'validators.dart';
 
 class AuthForm extends StatefulWidget {
-  const AuthForm({super.key, required this.accounts, required this.onSignedIn});
+  const AuthForm({
+    super.key,
+    required this.accounts,
+    required this.onSignedIn,
+    this.register = false,
+    this.company = false,
+  });
+
+  final bool register;
+  final bool company;
 
   final AccountService accounts;
   final VoidCallback onSignedIn;
@@ -21,13 +30,19 @@ class _AuthFormState extends State<AuthForm> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _username = TextEditingController();
-  bool _company = false;
+  late bool _company = widget.company;
   final _password = TextEditingController();
   int? _comunaId;
   List<Comuna> _comunas = const [];
-  bool _registering = false;
+  late bool _registering = widget.register;
   bool _busy = false;
   String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_registering) _loadComunas();
+  }
 
   @override
   void dispose() {
@@ -111,7 +126,7 @@ class _AuthFormState extends State<AuthForm> {
               SegmentedButton<bool>(
                 showSelectedIcon: false,
                 segments: const [
-                  ButtonSegment(value: false, label: Text('Miembro')),
+                  ButtonSegment(value: false, label: Text('Cliente')),
                   ButtonSegment(value: true, label: Text('Empresa')),
                 ],
                 selected: {_company},

@@ -6,7 +6,11 @@ import 'profile_forms.dart';
 
 /// Muestra el ingreso o el perfil según haya sesión.
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, required this.accounts});
+  const AccountScreen(
+      {super.key, required this.accounts, this.register = false, this.company = false});
+
+  final bool register;
+  final bool company;
 
   final AccountService accounts;
 
@@ -30,7 +34,12 @@ class _AccountScreenState extends State<AccountScreen> {
               constraints: const BoxConstraints(maxWidth: 480),
               child: signedIn
                   ? ProfileForms(accounts: widget.accounts, onSignedOut: _refresh)
-                  : AuthForm(accounts: widget.accounts, onSignedIn: _refresh),
+                  : AuthForm(
+                      accounts: widget.accounts,
+                      onSignedIn: _refresh,
+                      register: widget.register,
+                      company: widget.company,
+                    ),
             ),
           ),
         ),

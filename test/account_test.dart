@@ -1,12 +1,58 @@
 import 'package:conecta/data/account_service.dart';
 import 'package:conecta/data/directory.dart';
 import 'package:conecta/data/provider_types.dart';
+import 'package:conecta/data/work_service.dart';
 import 'package:conecta/features/account/validators.dart';
 import 'package:conecta/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class FakeWork implements WorkService {
+  final sent = <String>[];
+  final statuses = <String>[];
+  @override
+  String get myId => 'yo';
+  @override
+  Future<List<ServiceItem>> servicesOf(String id) async => const [];
+  @override
+  Future<void> addService(String title, int? price) async {}
+  @override
+  Future<void> removeService(String id) async {}
+  @override
+  Future<void> book(String serviceId, DateTime when, String note) async {}
+  @override
+  Future<List<Booking>> myBookings() async => [
+        Booking(
+            id: 'b1',
+            status: 'pending',
+            when: DateTime(2027, 1, 5, 10),
+            service: 'Corte',
+            otherId: 'otro',
+            otherName: 'Cliente de Prueba',
+            iAmClient: false,
+            price: 12000)
+      ];
+  @override
+  Future<void> changeStatus(String id, String status) async => statuses.add(status);
+  @override
+  Future<void> quote(String id, int amount) async {}
+  @override
+  Future<String> openChat(String otherId) async => 'c1';
+  @override
+  Future<List<ChatSummary>> myChats() async => const [];
+  @override
+  Stream<List<Message>> messages(String chatId) => Stream.value(const []);
+  @override
+  Future<void> send(String chatId, String body) async => sent.add(body);
+  @override
+  Future<void> report(String userId, String reason) async {}
+  @override
+  Future<void> block(String userId) async {}
+}
+
 class FakeAccounts implements AccountService {
+  @override
+  final FakeWork work = FakeWork();
   bool session = false;
   String? registeredPhone;
   String? registeredUsername;
@@ -87,7 +133,7 @@ Future<FakeAccounts> openAccount(WidgetTester tester) async {
   final accounts = FakeAccounts();
   await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
   await tester.pumpAndSettle();
-  await tapVisible(tester, find.byTooltip('Mi cuenta'));
+  await tapVisible(tester, find.text('Ya tengo cuenta'));
   return accounts;
 }
 
@@ -99,10 +145,11 @@ void main() {
   });
 
   testWidgets('registro envía los datos y pide confirmar el correo', (tester) async {
-    final accounts = await openAccount(tester);
-    await tapVisible(tester, find.text('Crear una cuenta nueva'));
+    final accounts = FakeAccounts();
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Cuenta de empresa'));
     Finder field(String label) => find.widgetWithText(TextFormField, label);
-    await tapVisible(tester, find.text('Empresa'));
     await tester.enterText(field('Nombre de usuario'), 'Mi.Local');
     await tester.enterText(field('Nombre de la empresa'), 'Persona de Prueba');
     await tester.enterText(field('Teléfono'), '912345678');
@@ -124,14 +171,12 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'clave-segura');
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Ingresar'));
     await tapVisible(tester, find.text('Quiero ofrecer servicios'));
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Electricista');
     await tapVisible(tester, find.byType(CheckboxListTile));
     await tapVisible(tester, find.byType(DropdownButtonFormField<int>).at(1));
     await tester.tap(find.text('Electricidad').last);
     await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Guardar perfil profesional'));
-    expect(accounts.savedProfessional?.headline, 'Electricista');
+    expect(accounts.savedProfessional?.headline, 'Electricidad');
   });
 
   testWidgets('un negocio guarda la dirección y envía la foto', (tester) async {
@@ -143,8 +188,6 @@ void main() {
     await tapVisible(tester, find.text('Con local'));
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Dirección del local'), 'Calle de Prueba 123');
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Oficio o especialidad'), 'Taller');
     await tapVisible(tester, find.byType(DropdownButtonFormField<int>).at(1));
     await tester.tap(find.text('Electricidad').last);
     await tester.pumpAndSettle();
@@ -165,5 +208,18 @@ void main() {
     await tapVisible(tester, find.text('Aprobar'));
     expect(accounts.reviewed, ['d1']);
     expect(find.text('No hay nada por revisar.'), findsOneWidget);
+  });
+
+  testWidgets('el profesional acepta un trabajo y responde por chat', (tester) async {
+    final accounts = FakeAccounts()..session = true;
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byTooltip('Mis contrataciones'));
+    await tapVisible(tester, find.text('Aceptar'));
+    expect(accounts.work.statuses, ['accepted']);
+    await tapVisible(tester, find.text('Chat'));
+    await tester.enterText(find.byType(TextField), 'Hola');
+    await tapVisible(tester, find.byTooltip('Enviar'));
+    expect(accounts.work.sent, ['Hola']);
   });
 }

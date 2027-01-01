@@ -5,6 +5,7 @@ import 'core/theme.dart';
 import 'data/account_service.dart';
 import 'data/directory.dart';
 import 'features/home/home_screen.dart';
+import 'features/welcome/welcome_screen.dart';
 
 // Se entregan al compilar con --dart-define. La clave "anon/publishable" es
 // pública por diseño; la clave "service_role/secret" NUNCA va en la app.
@@ -32,6 +33,7 @@ Future<List<Provider>> _searchProviders(int? categoryId, String query) async {
   return [
     for (final r in rows.cast<Map<String, dynamic>>())
       Provider(
+        id: r['id'] as String,
         name: r['name'] as String,
         headline: r['headline'] as String,
         bio: (r['bio'] as String?) ?? '',
@@ -42,7 +44,7 @@ Future<List<Provider>> _searchProviders(int? categoryId, String query) async {
   ];
 }
 
-class ConectaApp extends StatelessWidget {
+class ConectaApp extends StatefulWidget {
   const ConectaApp({super.key, this.loadCategories, this.accounts, this.search});
 
   final ProviderSearch? search;
@@ -52,10 +54,32 @@ class ConectaApp extends StatelessWidget {
   final AccountService? accounts;
 
   @override
+  State<ConectaApp> createState() => _ConectaAppState();
+}
+
+class _ConectaAppState extends State<ConectaApp> {
+  bool _skipWelcome = false;
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'CONECTA',
         debugShowCheckedModeBanner: false,
         theme: conectaTheme,
-        home: HomeScreen(loadCategories: loadCategories, accounts: accounts, search: search),
+        home: _home(),
       );
+
+  Widget _home() {
+    final accounts = widget.accounts;
+    if (accounts != null && !accounts.signedIn && !_skipWelcome) {
+      return WelcomeScreen(
+        accounts: accounts,
+        onDone: () => setState(() => _skipWelcome = true),
+      );
+    }
+    return HomeScreen(
+      loadCategories: widget.loadCategories,
+      accounts: accounts,
+      search: widget.search,
+    );
+  }
 }
