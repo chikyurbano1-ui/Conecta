@@ -4,6 +4,7 @@ import '../../core/theme.dart';
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
 import '../account/account_screen.dart';
+import '../account/admin_screen.dart';
 import '../search/providers_screen.dart';
 import '../work/bookings_screen.dart';
 import '../work/chats_screen.dart';
@@ -27,10 +28,28 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<List<Category>>? _categories;
   String _query = '';
 
+  /// Documentos pendientes; null si quien mira no es administrador.
+  int? _pending;
+
   @override
   void initState() {
     super.initState();
     _categories = widget.loadCategories?.call();
+    _checkAdmin();
+  }
+
+  Future<void> _checkAdmin() async {
+    final accounts = widget.accounts;
+    if (accounts == null) return;
+    int? pending;
+    try {
+      if (accounts.signedIn && await accounts.isAdmin()) {
+        pending = (await accounts.pendingDocuments()).length;
+      }
+    } catch (_) {
+      // Sin conexión: no se muestra el acceso; se reintenta al volver.
+    }
+    if (mounted) setState(() => _pending = pending);
   }
 
   void _retry() => setState(() {
@@ -55,9 +74,12 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(
                 tooltip: 'Mi cuenta',
                 icon: const Icon(Icons.person_outline),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => AccountScreen(accounts: accounts),
-                )),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => AccountScreen(accounts: accounts),
+                  ));
+                  await _checkAdmin();
+                },
               ),
             ],
           ],
@@ -77,6 +99,19 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (_pending case final pending?) ...[
+                    FilledButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => AdminScreen(accounts: widget.accounts!),
+                        ));
+                        await _checkAdmin();
+                      },
+                      icon: const Icon(Icons.fact_check_outlined),
+                      label: Text('Solicitudes por revisar ($pending)'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     onChanged: (v) => setState(() => _query = v.trim()),
                     textInputAction: TextInputAction.search,
@@ -136,10 +171,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Pantallas que requieren sesión: sin ella se abre el ingreso.
-  void _private(AccountService accounts, Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
+  Future<void> _private(AccountService accounts, Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => accounts.signedIn ? screen : AccountScreen(accounts: accounts),
     ));
+    await _checkAdmin();
   }
 
   Widget _buildCategories() {

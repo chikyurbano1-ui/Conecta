@@ -245,4 +245,14 @@ void main() {
     await tapVisible(tester, find.text('Ayuda y soporte'));
     expect(find.text('Persona con dudas'), findsOneWidget);
   });
+
+  testWidgets('el administrador ve en el inicio las solicitudes pendientes', (tester) async {
+    final accounts = FakeAccounts()
+      ..session = true
+      ..admin = true;
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Solicitudes por revisar (1)'));
+    expect(find.text('Aprobar'), findsOneWidget);
+  });
 }
