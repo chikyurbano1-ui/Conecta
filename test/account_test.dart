@@ -262,6 +262,9 @@ void main() {
     await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.text('Ayuda y soporte'));
+    // Un mensaje sugerido se escribe, pero no se envía solo.
+    await tapVisible(tester, find.text('Tengo una duda sobre el pago.'));
+    expect(accounts.work.support, isEmpty);
     await tester.enterText(find.byType(TextField), 'No puedo entrar');
     await tapVisible(tester, find.byTooltip('Enviar'));
     expect(accounts.work.support, ['yo:No puedo entrar']);

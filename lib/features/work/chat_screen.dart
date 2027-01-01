@@ -4,6 +4,30 @@ import '../../data/work_service.dart';
 import '../account/account_screen.dart';
 import 'common.dart';
 
+/// Mensajes sugeridos: tocar uno lo escribe en la caja; la persona decide si enviarlo.
+const _askProfessional = [
+  'Hola, ¿tienes hora disponible esta semana?',
+  'Hola, ¿cuánto cuesta el servicio?',
+  'Hola, ¿atiendes a domicilio?',
+  '¿Qué medios de pago recibes?',
+];
+const _answerClient = [
+  'Hola, gracias por escribir. ¿En qué te ayudo?',
+  'Sí, tengo hora. ¿Qué día te acomoda?',
+  '¿Me indicas tu comuna y lo que necesitas?',
+];
+const _askSupport = [
+  'Hola, no puedo subir mis documentos.',
+  'Mi solicitud lleva tiempo en revisión.',
+  'Quiero denunciar un problema con un usuario.',
+  'Tengo una duda sobre el pago.',
+];
+const _answerSupport = [
+  'Hola, ya lo estamos revisando.',
+  '¿Nos cuentas un poco más de lo que pasó?',
+  'Quedó solucionado. ¿Necesitas algo más?',
+];
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -36,6 +60,21 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _text.dispose();
     super.dispose();
+  }
+
+  /// Solo mientras la persona no ha escrito en este chat.
+  List<String> _suggestions(List<Message> list) {
+    if (widget.support) {
+      // En soporte, quien no es dueño del hilo es un administrador.
+      if (widget.chatId != widget.work.myId) {
+        return list.isNotEmpty && list.last.senderId == widget.chatId
+            ? _answerSupport
+            : const [];
+      }
+    }
+    if (list.any((m) => m.senderId == widget.work.myId)) return const [];
+    if (widget.support) return _askSupport;
+    return list.isEmpty ? _askProfessional : _answerClient;
   }
 
   Future<void> _send() async {
@@ -92,7 +131,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     final list = snapshot.data!;
-                    return ListView.builder(
+                    final messages = ListView.builder(
                       reverse: true,
                       padding: const EdgeInsets.all(12),
                       itemCount: list.length,
@@ -111,6 +150,16 @@ class _ChatScreenState extends State<ChatScreen> {
                         );
                       },
                     );
+                    return Column(children: [
+                      Expanded(child: messages),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Wrap(spacing: 8, runSpacing: 4, children: [
+                          for (final text in _suggestions(list))
+                            ActionChip(label: Text(text), onPressed: () => _text.text = text),
+                        ]),
+                      ),
+                    ]);
                   },
                 ),
               ),
