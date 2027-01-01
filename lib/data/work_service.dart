@@ -58,6 +58,11 @@ abstract interface class WorkService {
   Future<void> send(String chatId, String body);
   Future<void> report(String userId, String reason);
   Future<void> block(String userId);
+
+  /// El hilo de soporte se identifica con el id de la persona que pide ayuda.
+  Stream<List<Message>> supportMessages(String userId);
+  Future<void> sendSupport(String userId, String body);
+  Future<List<ChatSummary>> supportThreads();
 }
 
 /// Pesos chilenos: 50000 -> $50.000

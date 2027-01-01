@@ -7,6 +7,7 @@ import '../account/account_screen.dart';
 import '../search/providers_screen.dart';
 import '../work/bookings_screen.dart';
 import '../work/chats_screen.dart';
+import '../work/support.dart';
 
 /// Inicio: categorías reales y búsqueda de profesionales verificados.
 class HomeScreen extends StatefulWidget {
@@ -98,6 +99,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text('Categorías', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 12),
                   _buildCategories(),
+                  if (widget.accounts case final accounts?) ...[
+                    const SizedBox(height: 24),
+                    OutlinedButton.icon(
+                      onPressed: () => accounts.signedIn
+                          ? openSupport(context, accounts)
+                          : _private(accounts, const SizedBox()),
+                      icon: const Icon(Icons.support_agent),
+                      label: const Text('Ayuda y soporte'),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   const Text(
                     'Versión en construcción: los pagos dentro de la app '

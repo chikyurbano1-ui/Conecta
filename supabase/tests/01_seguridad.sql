@@ -206,3 +206,20 @@ select expect_rows('select 1 from my_conversations()', 0, 'un tercero no ve el c
 select expect_rows('select 1 from my_bookings()', 0, 'un tercero no ve trabajos');
 select expect_error($q$select open_conversation('88888888-8888-8888-8888-888888888882')$q$, 'no se escribe a clientes desconocidos');
 reset role;
+
+-- Soporte (0011).
+set role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888882', false);
+insert into support_messages (user_id, sender_id, body)
+values ('88888888-8888-8888-8888-888888888882', '88888888-8888-8888-8888-888888888882', 'Ayuda');
+select expect_rows('select 1 from support_threads()', 0, 'solo administradores ven la bandeja');
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888883', false);
+select expect_rows('select 1 from support_messages', 0, 'nadie lee el soporte ajeno');
+select expect_error($q$insert into support_messages (user_id, sender_id, body)
+  values ('88888888-8888-8888-8888-888888888882', '88888888-8888-8888-8888-888888888883', 'x')$q$,
+  'no se escribe en el soporte de otro');
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999992', false);
+select expect_rows('select 1 from support_threads() where waiting', 1, 'el administrador ve quién espera');
+insert into support_messages (user_id, sender_id, body)
+values ('88888888-8888-8888-8888-888888888882', '99999999-9999-9999-9999-999999999992', 'Hola');
+reset role;

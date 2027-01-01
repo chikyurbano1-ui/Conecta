@@ -130,4 +130,31 @@ class SupabaseWorkService implements WorkService {
   @override
   Future<void> block(String userId) => _guard(
       () => _db.from('user_blocks').insert({'blocker_id': myId, 'blocked_id': userId}));
+
+  @override
+  Stream<List<Message>> supportMessages(String userId) => _db
+      .from('support_messages')
+      .stream(primaryKey: ['id'])
+      .eq('user_id', userId)
+      .order('created_at', ascending: true)
+      .map((rows) =>
+          [for (final r in rows) Message(r['sender_id'] as String, r['body'] as String)]);
+
+  @override
+  Future<void> sendSupport(String userId, String body) => _guard(() => _db
+      .from('support_messages')
+      .insert({'user_id': userId, 'sender_id': myId, 'body': body}));
+
+  @override
+  Future<List<ChatSummary>> supportThreads() => _guard(() async {
+        final rows = await _db.rpc<List<dynamic>>('support_threads');
+        return [
+          for (final r in rows.cast<Map<String, dynamic>>())
+            ChatSummary(
+                r['user_id'] as String,
+                r['user_id'] as String,
+                r['name'] as String,
+                '${r['waiting'] == true ? 'Sin responder: ' : ''}${r['last_body']}')
+        ];
+      });
 }

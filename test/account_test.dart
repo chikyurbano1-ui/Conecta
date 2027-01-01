@@ -48,6 +48,14 @@ class FakeWork implements WorkService {
   Future<void> report(String userId, String reason) async {}
   @override
   Future<void> block(String userId) async {}
+  final support = <String>[];
+  @override
+  Stream<List<Message>> supportMessages(String userId) => Stream.value(const []);
+  @override
+  Future<void> sendSupport(String userId, String body) async => support.add('$userId:$body');
+  @override
+  Future<List<ChatSummary>> supportThreads() async =>
+      const [ChatSummary('u1', 'u1', 'Persona con dudas', 'Ayuda')];
 }
 
 class FakeAccounts implements AccountService {
@@ -221,5 +229,20 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Hola');
     await tapVisible(tester, find.byTooltip('Enviar'));
     expect(accounts.work.sent, ['Hola']);
+  });
+
+  testWidgets('soporte: la persona escribe y el administrador ve la bandeja', (tester) async {
+    final accounts = FakeAccounts()..session = true;
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Ayuda y soporte'));
+    await tester.enterText(find.byType(TextField), 'No puedo entrar');
+    await tapVisible(tester, find.byTooltip('Enviar'));
+    expect(accounts.work.support, ['yo:No puedo entrar']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    accounts.admin = true;
+    await tapVisible(tester, find.text('Ayuda y soporte'));
+    expect(find.text('Persona con dudas'), findsOneWidget);
   });
 }

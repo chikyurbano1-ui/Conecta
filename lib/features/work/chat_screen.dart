@@ -11,7 +11,11 @@ class ChatScreen extends StatefulWidget {
     required this.chatId,
     required this.otherId,
     required this.otherName,
+    this.support = false,
   });
+
+  /// Chat con soporte: chatId es el id de quien pide ayuda.
+  final bool support;
 
   final WorkService work;
   final String chatId;
@@ -23,7 +27,9 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  late final Stream<List<Message>> _messages = widget.work.messages(widget.chatId);
+  late final Stream<List<Message>> _messages = widget.support
+      ? widget.work.supportMessages(widget.chatId)
+      : widget.work.messages(widget.chatId);
   final _text = TextEditingController();
 
   @override
@@ -36,7 +42,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final body = _text.text.trim();
     if (body.isEmpty) return;
     _text.clear();
-    final sent = await guarded(context, () => widget.work.send(widget.chatId, body));
+    final sent = await guarded(
+        context,
+        () => widget.support
+            ? widget.work.sendSupport(widget.chatId, body)
+            : widget.work.send(widget.chatId, body));
     if (!sent && mounted) _text.text = body;
   }
 
@@ -58,7 +68,8 @@ class _ChatScreenState extends State<ChatScreen> {
         appBar: AppBar(
           title: Text(widget.otherName),
           actions: [
-            PopupMenuButton<String>(
+            if (!widget.support)
+              PopupMenuButton<String>(
               onSelected: _menu,
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'report', child: Text('Denunciar')),
