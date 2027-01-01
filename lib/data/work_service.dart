@@ -1,3 +1,5 @@
+import 'review_models.dart';
+
 class ServiceItem {
   const ServiceItem(this.id, this.title, this.price);
   final String id;
@@ -63,6 +65,17 @@ abstract interface class WorkService {
   Stream<List<Message>> supportMessages(String userId);
   Future<void> sendSupport(String userId, String body);
   Future<List<ChatSummary>> supportThreads();
+
+  Future<List<Review>> reviewsOf(String professionalId);
+  Future<Set<String>> reviewedBookings();
+  Future<void> addReview(String bookingId, String professionalId, int rating, String comment);
+  Future<void> reportReview(Review review, String reason);
+
+  Future<String?> avatarOf(String userId);
+  Future<List<Photo>> photosOf(String professionalId);
+  Future<void> uploadAvatar();
+  Future<void> addPhoto();
+  Future<void> removePhoto(String id);
 }
 
 /// Pesos chilenos: 50000 -> $50.000

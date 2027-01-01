@@ -116,7 +116,7 @@ abstract interface class AccountService {
   Future<bool> isAdmin();
   Future<List<PendingDocument>> pendingDocuments();
   Future<String> documentUrl(String path);
-  Future<void> reviewDocument(String id, bool approve);
+  Future<void> reviewDocument(String id, bool approve, [String reason = '']);
 }
 
 class SupabaseAccountService implements AccountService {
@@ -413,6 +413,7 @@ class SupabaseAccountService implements AccountService {
   }
 
   @override
-  Future<void> reviewDocument(String id, bool approve) => _guard(
-      () => _db.rpc<void>('review_credential', params: {'p_id': id, 'p_approve': approve}));
+  Future<void> reviewDocument(String id, bool approve, [String reason = '']) =>
+      _guard(() => _db.rpc<void>('review_credential',
+          params: {'p_id': id, 'p_approve': approve, 'p_reason': reason}));
 }

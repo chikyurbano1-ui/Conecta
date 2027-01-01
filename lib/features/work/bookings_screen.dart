@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/review_models.dart';
 import '../../data/work_service.dart';
 import '../account/account_screen.dart';
 import 'chat_screen.dart';
@@ -28,11 +29,38 @@ class BookingsScreen extends StatefulWidget {
 }
 
 class _BookingsScreenState extends State<BookingsScreen> {
-  late Future<List<Booking>> _bookings = widget.work.myBookings();
+  Set<String> _reviewed = const {};
+  late Future<List<Booking>> _bookings = _load();
+
+  Future<List<Booking>> _load() async {
+    final bookings = await widget.work.myBookings();
+    _reviewed = await widget.work.reviewedBookings();
+    return bookings;
+  }
 
   void _reload() => setState(() {
-        _bookings = widget.work.myBookings();
+        _bookings = _load();
       });
+
+  Future<void> _rate(Booking b) async {
+    final rating = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('¿Cómo fue el trabajo?'),
+        children: [
+          for (var i = 5; i >= 1; i--)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, i),
+              child: Text(stars(i), style: const TextStyle(fontSize: 24)),
+            ),
+        ],
+      ),
+    );
+    if (rating == null || !mounted) return;
+    final comment = await askText(context, 'Comentario (puede quedar vacío)');
+    if (comment == null || !mounted) return;
+    await _do(() => widget.work.addReview(b.id, b.otherId, rating, comment));
+  }
 
   Future<void> _do(Future<void> Function() action) async {
     await guarded(context, action);
@@ -62,6 +90,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
       ],
       if (!b.iAmClient && b.status == 'accepted') button('Empezar trabajo', 'in_progress'),
       if (b.iAmClient && b.status == 'in_progress') button('Confirmar terminado', 'completed'),
+      if (b.iAmClient && b.status == 'completed' && !_reviewed.contains(b.id))
+        FilledButton(onPressed: () => _rate(b), child: const Text('Calificar')),
       if (b.status == 'accepted' || (b.status == 'pending' && b.iAmClient))
         button('Cancelar', 'cancelled'),
       OutlinedButton(

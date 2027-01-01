@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
+import '../../data/review_models.dart';
 import '../../data/work_service.dart';
 import '../account/account_screen.dart';
 import 'chat_screen.dart';
 import 'common.dart';
+import 'photos_section.dart';
 
 /// Ficha de un profesional verificado: servicios, chat y contratación.
 class ProviderScreen extends StatefulWidget {
@@ -21,6 +23,19 @@ class ProviderScreen extends StatefulWidget {
 class _ProviderScreenState extends State<ProviderScreen> {
   late Future<List<ServiceItem>> _services =
       widget.accounts.work.servicesOf(widget.provider.id);
+  late final Future<String?> _avatar = widget.accounts.work.avatarOf(widget.provider.id);
+  late final Future<List<Photo>> _photos = widget.accounts.work.photosOf(widget.provider.id);
+  late final Future<List<Review>> _reviews = widget.accounts.work.reviewsOf(widget.provider.id);
+
+  Future<void> _report(Review review) async {
+    if (!await _ensureSignedIn() || !mounted) return;
+    final reason = await askText(context, '¿Por qué la reseña es falsa?');
+    if (reason == null || !mounted) return;
+    if (await guarded(context, () => widget.accounts.work.reportReview(review, reason)) &&
+        mounted) {
+      showMessage(context, 'Denuncia enviada.');
+    }
+  }
 
   Future<bool> _ensureSignedIn() async {
     if (widget.accounts.signedIn) return true;
@@ -65,6 +80,14 @@ class _ProviderScreenState extends State<ProviderScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          FutureBuilder<String?>(
+            future: _avatar,
+            builder: (context, s) => s.data == null
+                ? const SizedBox.shrink()
+                : Center(
+                    child: CircleAvatar(radius: 48, backgroundImage: NetworkImage(s.data!)),
+                  ),
+          ),
           Text(p.headline, style: Theme.of(context).textTheme.titleLarge),
           for (final line in [p.comuna, p.address ?? '', p.bio])
             if (line.isNotEmpty) Text(line),
@@ -101,6 +124,46 @@ class _ProviderScreenState extends State<ProviderScreen> {
                       trailing: FilledButton(
                         onPressed: () => _book(s),
                         child: const Text('Contratar'),
+                      ),
+                    ),
+                  ),
+              ]);
+            },
+          ),
+          FutureBuilder<List<Photo>>(
+            future: _photos,
+            builder: (context, s) => (s.data ?? const []).isEmpty
+                ? const SizedBox.shrink()
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const SizedBox(height: 20),
+                    Text('Trabajos', style: Theme.of(context).textTheme.titleMedium),
+                    PhotoGrid(photos: s.data!),
+                  ]),
+          ),
+          const SizedBox(height: 20),
+          Text('Reseñas', style: Theme.of(context).textTheme.titleMedium),
+          FutureBuilder<List<Review>>(
+            future: _reviews,
+            builder: (context, s) {
+              if (s.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (s.hasError) return const Text('No se pudieron cargar las reseñas.');
+              final reviews = s.data!;
+              if (reviews.isEmpty) return const Text('Todavía no tiene reseñas.');
+              final average =
+                  reviews.fold<int>(0, (sum, r) => sum + r.rating) / reviews.length;
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('${stars(average)} ${average.toStringAsFixed(1)} (${reviews.length})'),
+                for (final r in reviews)
+                  Card(
+                    child: ListTile(
+                      title: Text('${stars(r.rating)} ${r.author}'),
+                      subtitle: r.comment.isEmpty ? null : Text(r.comment),
+                      trailing: IconButton(
+                        tooltip: 'Denunciar reseña',
+                        icon: const Icon(Icons.flag_outlined),
+                        onPressed: () => _report(r),
                       ),
                     ),
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/account_service.dart';
+import '../work/common.dart';
 import 'account_screen.dart';
 
 /// Documentos por revisar. La base de datos solo deja aprobar a administradores.
@@ -45,9 +46,15 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Future<void> _review(PendingDocument doc, bool approve) async {
+    var reason = '';
+    if (!approve) {
+      final text = await askText(context, 'Motivo del rechazo');
+      if (text == null || !mounted) return;
+      reason = text;
+    }
     setState(() => _busy = true);
     try {
-      await widget.accounts.reviewDocument(doc.id, approve);
+      await widget.accounts.reviewDocument(doc.id, approve, reason);
       if (mounted) showMessage(context, approve ? 'Aprobado' : 'Rechazado');
     } on AccountError catch (e) {
       if (mounted) showMessage(context, e.message);

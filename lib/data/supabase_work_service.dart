@@ -1,6 +1,8 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_service.dart';
+import 'review_models.dart';
 import 'work_service.dart';
 
 class SupabaseWorkService implements WorkService {
@@ -156,5 +158,109 @@ class SupabaseWorkService implements WorkService {
                 r['name'] as String,
                 '${r['waiting'] == true ? 'Sin responder: ' : ''}${r['last_body']}')
         ];
+      });
+
+  @override
+  Future<List<Review>> reviewsOf(String professionalId) async {
+    final rows = await _db
+        .rpc<List<dynamic>>('provider_reviews', params: {'p_id': professionalId});
+    return [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        Review(r['booking_id'] as String, r['author_id'] as String, r['author'] as String,
+            r['rating'] as int, r['comment'] as String)
+    ];
+  }
+
+  @override
+  Future<Set<String>> reviewedBookings() => _guard(() async {
+        final rows = await _db.from('reviews').select('booking_id').eq('client_id', myId);
+        return {for (final r in rows) r['booking_id'] as String};
+      });
+
+  @override
+  Future<void> addReview(String bookingId, String professionalId, int rating, String comment) =>
+      _guard(() => _db.from('reviews').insert({
+            'booking_id': bookingId,
+            'client_id': myId,
+            'professional_id': professionalId,
+            'rating': rating,
+            'comment': comment,
+          }));
+
+  @override
+  Future<void> reportReview(Review review, String reason) =>
+      _guard(() => _db.from('reports').insert({
+            'reporter_id': myId,
+            'reported_user_id': review.authorId,
+            'review_booking_id': review.bookingId,
+            'reason': reason,
+          }));
+
+  @override
+  Future<String?> avatarOf(String userId) async {
+    final row =
+        await _db.from('profiles').select('avatar_path').eq('id', userId).maybeSingle();
+    final path = row?['avatar_path'] as String?;
+    return path == null ? null : _db.storage.from('avatars').getPublicUrl(path);
+  }
+
+  @override
+  Future<List<Photo>> photosOf(String professionalId) async {
+    final rows = await _db
+        .from('portfolio_photos')
+        .select('id, path')
+        .eq('professional_id', professionalId)
+        .order('created_at', ascending: true);
+    return [
+      for (final r in rows)
+        Photo(r['id'] as String, _db.storage.from('portfolio').getPublicUrl(r['path'] as String))
+    ];
+  }
+
+  /// Devuelve la ruta subida, o null si la persona no eligió foto.
+  Future<String?> _pickAndUpload(String bucket, double maxWidth, int maxMb) async {
+    final file = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: maxWidth, imageQuality: 80);
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    final jpeg = bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+    final png = bytes.length > 2 && bytes[0] == 0x89 && bytes[1] == 0x50;
+    if (!jpeg && !png) throw const AccountError('Usa una foto JPG o PNG.');
+    if (bytes.length > maxMb * 1024 * 1024) {
+      throw AccountError('La foto pesa más de $maxMb MB.');
+    }
+    final path = '$myId/${DateTime.now().millisecondsSinceEpoch}.${jpeg ? 'jpg' : 'png'}';
+    try {
+      await _db.storage.from(bucket).uploadBinary(path, bytes,
+          fileOptions: FileOptions(contentType: jpeg ? 'image/jpeg' : 'image/png'));
+    } on StorageException {
+      throw const AccountError('No se pudo subir la foto.');
+    }
+    return path;
+  }
+
+  @override
+  Future<void> uploadAvatar() => _guard(() async {
+        final path = await _pickAndUpload('avatars', 600, 2);
+        if (path == null) return;
+        await _db.from('profiles').update({'avatar_path': path}).eq('id', myId);
+      });
+
+  @override
+  Future<void> addPhoto() => _guard(() async {
+        if ((await photosOf(myId)).length >= 12) {
+          throw const AccountError('Puedes tener hasta 12 fotos.');
+        }
+        final path = await _pickAndUpload('portfolio', 1600, 5);
+        if (path == null) return;
+        await _db.from('portfolio_photos').insert({'professional_id': myId, 'path': path});
+      });
+
+  @override
+  Future<void> removePhoto(String id) => _guard(() async {
+        final rows = await _db.from('portfolio_photos').delete().eq('id', id).select('path');
+        if (rows.isNotEmpty) {
+          await _db.storage.from('portfolio').remove([rows.first['path'] as String]);
+        }
       });
 }

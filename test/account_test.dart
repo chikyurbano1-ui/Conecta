@@ -1,3 +1,4 @@
+import 'package:conecta/data/review_models.dart';
 import 'package:conecta/data/account_service.dart';
 import 'package:conecta/data/directory.dart';
 import 'package:conecta/data/provider_types.dart';
@@ -49,6 +50,25 @@ class FakeWork implements WorkService {
   @override
   Future<void> block(String userId) async {}
   final support = <String>[];
+  @override
+  Future<List<Review>> reviewsOf(String professionalId) async =>
+      const [Review('b1', 'c1', 'Ana', 5, 'Muy bien')];
+  @override
+  Future<Set<String>> reviewedBookings() async => {};
+  @override
+  Future<void> addReview(String bookingId, String professionalId, int rating, String comment) async {}
+  @override
+  Future<void> reportReview(Review review, String reason) async {}
+  @override
+  Future<String?> avatarOf(String userId) async => null;
+  @override
+  Future<List<Photo>> photosOf(String professionalId) async => const [];
+  @override
+  Future<void> uploadAvatar() async {}
+  @override
+  Future<void> addPhoto() async {}
+  @override
+  Future<void> removePhoto(String id) async {}
   @override
   Stream<List<Message>> supportMessages(String userId) => Stream.value(const []);
   @override
@@ -132,7 +152,8 @@ class FakeAccounts implements AccountService {
   @override
   Future<String> documentUrl(String path) async => '';
   @override
-  Future<void> reviewDocument(String id, bool approve) async => reviewed.add(id);
+  Future<void> reviewDocument(String id, bool approve, [String reason = '']) async =>
+      reviewed.add(id);
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {

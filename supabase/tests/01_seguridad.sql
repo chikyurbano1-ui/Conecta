@@ -236,3 +236,15 @@ do $$ begin
     raise exception 'FALLO: la revisión de documentos no avisó';
   end if;
 end $$;
+
+-- Reseñas y denuncias (0013).
+set role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888883', false);
+select expect_error($q$insert into reviews (booking_id, client_id, professional_id, rating)
+  values (gen_random_uuid(), '88888888-8888-8888-8888-888888888883', '88888888-8888-8888-8888-888888888881', 5)$q$,
+  'no se reseña sin un trabajo completado');
+insert into reports (reporter_id, reported_user_id, reason)
+values ('88888888-8888-8888-8888-888888888883', '88888888-8888-8888-8888-888888888881', 'perfil falso');
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999992', false);
+select expect_rows($q$select 1 from notifications where kind = 'report'$q$, 1, 'la denuncia avisa al administrador');
+reset role;

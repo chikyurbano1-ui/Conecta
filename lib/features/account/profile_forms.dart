@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
 import '../../data/provider_types.dart';
+import '../work/photos_section.dart';
 import '../work/services_section.dart';
 import 'account_screen.dart';
 import 'admin_screen.dart';
@@ -360,7 +361,10 @@ class _ProfileFormsState extends State<ProfileForms> {
                     const Text('Solo tú y los administradores ven estas fotos.'),
                   ],
                 ],
-                if (_savedType != null) ServicesSection(work: widget.accounts.work),
+                if (_savedType != null) ...[
+                  ServicesSection(work: widget.accounts.work),
+                  PhotosSection(work: widget.accounts.work),
+                ],
               ],
             ),
           ),
