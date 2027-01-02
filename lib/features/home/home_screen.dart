@@ -6,6 +6,7 @@ import '../../data/directory.dart';
 import '../account/account_screen.dart';
 import '../account/admin_screen.dart';
 import '../account/notices_screen.dart';
+import '../account/users_screen.dart';
 import '../search/providers_screen.dart';
 import '../work/bookings_screen.dart';
 import '../work/chats_screen.dart';
@@ -130,6 +131,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                       icon: const Icon(Icons.fact_check_outlined),
                       label: Text('Solicitudes por revisar ($pending)'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => UsersScreen(accounts: widget.accounts!),
+                        ));
+                        await _refresh();
+                      },
+                      icon: const Icon(Icons.group_outlined),
+                      label: const Text('Usuarios'),
                     ),
                     const SizedBox(height: 12),
                   ],

@@ -60,6 +60,30 @@ class AccountError implements Exception {
   final String message;
 }
 
+class ManagedUser {
+  const ManagedUser({
+    required this.id,
+    required this.name,
+    this.email = '',
+    this.username = '',
+    this.phone = '',
+    this.category = '',
+    this.isAdmin = false,
+    this.suspended = false,
+    this.until,
+    this.bookings = 0,
+  });
+  final String id, name, email, username, phone, category;
+  final bool isAdmin, suspended;
+  final DateTime? until;
+  final int bookings;
+}
+
+class UserDocument {
+  const UserDocument(this.title, this.status, this.path);
+  final String title, status, path;
+}
+
 class Notice {
   const Notice(this.text, {this.read = false});
   final String text;
@@ -112,6 +136,12 @@ abstract interface class AccountService {
 
   Future<List<Notice>> notices();
   Future<void> markNoticesRead();
+
+  /// Solo administradores. days: null reactiva, 0 suspende sin fecha.
+  Future<List<ManagedUser>> users();
+  Future<List<UserDocument>> userDocuments(String userId);
+  Future<void> setSuspension(String userId, int? days);
+  Future<void> deleteUser(String userId);
 
   Future<bool> isAdmin();
   Future<List<PendingDocument>> pendingDocuments();
@@ -364,6 +394,65 @@ class SupabaseAccountService implements AccountService {
       .update({'read_at': DateTime.now().toUtc().toIso8601String()})
       .eq('user_id', _uid)
       .isFilter('read_at', null));
+
+  /// Traduce el error de la base a un mensaje.
+  Future<T> _admin<T>(Future<T> Function() action) => _guard(() async {
+        try {
+          return await action();
+        } on PostgrestException catch (e) {
+          throw AccountError('No se pudo: ${e.message}.');
+        }
+      });
+
+  @override
+  Future<List<ManagedUser>> users() => _admin(() async {
+        final rows = await _db.rpc<List<dynamic>>('admin_users');
+        return [
+          for (final r in rows.cast<Map<String, dynamic>>())
+            ManagedUser(
+              id: r['id'] as String,
+              name: r['name'] as String,
+              email: (r['email'] as String?) ?? '',
+              username: (r['username'] as String?) ?? '',
+              phone: (r['phone'] as String?) ?? '',
+              category: (r['category'] as String?) ?? '',
+              isAdmin: r['is_admin'] as bool,
+              suspended: r['suspended'] as bool,
+              until: DateTime.tryParse((r['suspended_until'] as String?) ?? '')?.toLocal(),
+              bookings: r['bookings'] as int,
+            )
+        ];
+      });
+
+  @override
+  Future<List<UserDocument>> userDocuments(String userId) => _admin(() async {
+        final rows = await _db
+            .from('credentials')
+            .select('title, status, document_path')
+            .eq('professional_id', userId)
+            .order('created_at', ascending: true);
+        return [
+          for (final r in rows)
+            UserDocument(
+                r['title'] as String, r['status'] as String, r['document_path'] as String)
+        ];
+      });
+
+  @override
+  Future<void> setSuspension(String userId, int? days) => _admin(() =>
+      _db.rpc<void>('admin_set_suspension', params: {'p_user': userId, 'p_days': days}));
+
+  @override
+  Future<void> deleteUser(String userId) => _admin(() async {
+        // Primero la base: si no lo permite, no se toca ningún archivo.
+        await _db.rpc<void>('admin_delete_user', params: {'p_user': userId});
+        for (final bucket in ['avatars', 'portfolio', 'credentials']) {
+          final files = await _db.storage.from(bucket).list(path: userId);
+          if (files.isNotEmpty) {
+            await _db.storage.from(bucket).remove([for (final f in files) '$userId/${f.name}']);
+          }
+        }
+      });
 
   @override
   Future<bool> isAdmin() => _guard(() async {

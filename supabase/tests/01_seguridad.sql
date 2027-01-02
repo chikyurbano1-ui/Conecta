@@ -255,3 +255,23 @@ do $$ begin
     raise exception 'FALLO: las contrataciones sin forma de pago deben quedar en efectivo';
   end if;
 end $$;
+
+-- Panel de usuarios (0015).
+set role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888883', false);
+select expect_rows('select 1 from admin_users()', 0, 'solo administradores ven usuarios');
+select expect_error($q$select admin_delete_user('88888888-8888-8888-8888-888888888882')$q$, 'un usuario no elimina cuentas');
+select expect_error($q$select admin_set_suspension('88888888-8888-8888-8888-888888888882', 1)$q$, 'un usuario no suspende');
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999992', false);
+select expect_error($q$select admin_delete_user('99999999-9999-9999-9999-999999999992')$q$, 'no se elimina un administrador');
+select admin_set_suspension('88888888-8888-8888-8888-888888888881', 7);
+select expect_rows($q$select 1 from admin_users() where id = '88888888-8888-8888-8888-888888888881' and suspended$q$, 1, 'queda suspendida');
+select expect_rows($q$select 1 from search_providers() where id = '88888888-8888-8888-8888-888888888881'$q$, 0, 'suspendida no aparece');
+select admin_set_suspension('88888888-8888-8888-8888-888888888881', null);
+select admin_delete_user('88888888-8888-8888-8888-888888888881');
+reset role;
+do $$ begin
+  if exists (select 1 from profiles where id = '88888888-8888-8888-8888-888888888881') then
+    raise exception 'FALLO: la cuenta no se eliminó';
+  end if;
+end $$;

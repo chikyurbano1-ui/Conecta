@@ -138,6 +138,16 @@ class FakeAccounts implements AccountService {
   Future<List<Notice>> notices() async => List.of(inbox);
   @override
   Future<void> markNoticesRead() async => inbox.clear();
+  final managed = <ManagedUser>[const ManagedUser(id: 'u9', name: 'Cuenta de prueba')];
+  final suspensions = <int?>[];
+  @override
+  Future<List<ManagedUser>> users() async => List.of(managed);
+  @override
+  Future<List<UserDocument>> userDocuments(String userId) async => const [];
+  @override
+  Future<void> setSuspension(String userId, int? days) async => suspensions.add(days);
+  @override
+  Future<void> deleteUser(String userId) async => managed.removeWhere((u) => u.id == userId);
   bool admin = false;
   final reviewed = <String>[];
   @override
@@ -297,5 +307,23 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('1'), findsNothing);
+  });
+
+  testWidgets('el administrador suspende y elimina una cuenta', (tester) async {
+    final accounts = FakeAccounts()
+      ..session = true
+      ..admin = true;
+    await tester.pumpWidget(ConectaApp(loadCategories: () async => [], accounts: accounts));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Usuarios'));
+    await tapVisible(tester, find.text('Cuenta de prueba'));
+    await tapVisible(tester, find.text('Suspender'));
+    await tester.enterText(find.byType(TextField), '7');
+    await tapVisible(tester, find.text('Aceptar'));
+    expect(accounts.suspensions, [7]);
+    await tapVisible(tester, find.text('Cuenta de prueba'));
+    await tapVisible(tester, find.text('Eliminar cuenta'));
+    await tapVisible(tester, find.text('Sí, eliminar'));
+    expect(accounts.managed, isEmpty);
   });
 }
