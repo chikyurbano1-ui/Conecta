@@ -185,8 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                   const SizedBox(height: 24),
                   const Text(
-                    'Versión en construcción: los pagos dentro de la app '
-                    'todavía no están disponibles.',
+                    'CONECTA es gratis por ahora. Más adelante tendrá un costo, '
+                    'y lo avisaremos antes. El pago del servicio es en efectivo.',
                   ),
                 ],
               ),

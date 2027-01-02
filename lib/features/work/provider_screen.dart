@@ -65,26 +65,8 @@ class _ProviderScreenState extends State<ProviderScreen> {
     if (time == null || !mounted) return;
     final note = await askText(context, '¿Algo que deba saber?');
     if (note == null || !mounted) return;
-    final payment = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('¿Cómo vas a pagar?'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text('Le pagas directo al profesional. La app no cobra.'),
-          ),
-          for (final MapEntry(key: id, value: name) in paymentNames.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, id),
-              child: Text(name),
-            ),
-        ],
-      ),
-    );
-    if (payment == null || !mounted) return;
     final when = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-    if (await guarded(context, () => widget.accounts.work.book(service.id, when, note, payment)) &&
+    if (await guarded(context, () => widget.accounts.work.book(service.id, when, note, 'cash')) &&
         mounted) {
       showMessage(context, 'Solicitud enviada. Queda pendiente.');
     }
@@ -197,7 +179,7 @@ class _ProviderScreenState extends State<ProviderScreen> {
             },
           ),
           const SizedBox(height: 12),
-          const Text('Por ahora el pago se acuerda directamente con el profesional.'),
+          const Text('Por ahora se paga en efectivo, directo al profesional.'),
         ],
       ),
     );

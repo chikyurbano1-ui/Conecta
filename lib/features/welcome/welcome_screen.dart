@@ -75,6 +75,10 @@ class WelcomeScreen extends StatelessWidget {
                       child: const Text('Ya tengo cuenta'),
                     ),
                     TextButton(onPressed: onDone, child: const Text('Mirar sin cuenta')),
+                    const Text(
+                      'Gratis por ahora. Más adelante tendrá un costo y lo avisaremos antes.',
+                      textAlign: TextAlign.center,
+                    ),
                   ],
                 ),
               ),
