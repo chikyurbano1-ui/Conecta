@@ -275,3 +275,10 @@ do $$ begin
     raise exception 'FALLO: la cuenta no se eliminó';
   end if;
 end $$;
+
+-- Comunas (0016).
+do $$ begin
+  if (select count(*) from comunas) <> 346 then
+    raise exception 'FALLO: Chile tiene 346 comunas';
+  end if;
+end $$;
