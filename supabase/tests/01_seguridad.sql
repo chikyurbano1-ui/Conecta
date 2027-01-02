@@ -282,3 +282,10 @@ do $$ begin
     raise exception 'FALLO: Chile tiene 346 comunas';
   end if;
 end $$;
+
+-- Zonas (0017).
+do $$ begin
+  if (select count(*) from comunas where is_active) <> 52 then
+    raise exception 'FALLO: la Región Metropolitana tiene 52 comunas';
+  end if;
+end $$;

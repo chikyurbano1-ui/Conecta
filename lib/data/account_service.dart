@@ -7,7 +7,8 @@ import 'supabase_work_service.dart';
 import 'work_service.dart';
 
 class Comuna {
-  const Comuna(this.id, this.name);
+  const Comuna(this.id, this.name, [this.region = '']);
+  final String region;
   final int id;
   final String name;
 }
@@ -189,10 +190,11 @@ class SupabaseAccountService implements AccountService {
   Future<List<Comuna>> comunas() => _guard(() async {
         final rows = await _db
             .from('comunas')
-            .select('id, name')
+            .select('id, name, region')
             .eq('country_code', 'CL')
+            .eq('is_active', true)
             .order('name', ascending: true);
-        return [for (final r in rows) Comuna(r['id'] as int, r['name'] as String)];
+        return [for (final r in rows) Comuna(r['id'] as int, r['name'] as String, r['region'] as String)];
       });
 
   @override

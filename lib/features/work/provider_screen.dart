@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
@@ -91,8 +92,21 @@ class _ProviderScreenState extends State<ProviderScreen> {
                   ),
           ),
           Text(p.headline, style: Theme.of(context).textTheme.titleLarge),
-          for (final line in [p.comuna, p.address ?? '', p.bio])
-            if (line.isNotEmpty) Text(line),
+          if (p.comuna.isNotEmpty) Text(p.comuna),
+          // Solo los locales publican dirección; tocarla abre Google Maps.
+          if (p.address case final address?)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => launchUrl(Uri.https('www.google.com', '/maps/search/', {
+                  'api': '1',
+                  'query': [address, p.comuna, 'Chile'].where((t) => t.isNotEmpty).join(', '),
+                })),
+                icon: const Icon(Icons.location_on_outlined),
+                label: Text('$address · Ver en el mapa'),
+              ),
+            ),
+          if (p.bio.isNotEmpty) Text(p.bio),
           const SizedBox(height: 12),
           if (mine)
             const Text('Este es tu perfil: así lo ven los clientes. '
