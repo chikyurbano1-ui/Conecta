@@ -20,10 +20,31 @@ final ThemeData conectaTheme = ThemeData(
     onSurface: ConectaColors.white,
   ),
   scaffoldBackgroundColor: ConectaColors.black,
-  cardTheme: const CardThemeData(
+  cardTheme: CardThemeData(
     color: ConectaColors.surface,
     elevation: 0,
-    margin: EdgeInsets.zero,
+    margin: const EdgeInsets.only(bottom: 8),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0x33A78BFA)),
+    ),
+  ),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: ConectaColors.black,
+    surfaceTintColor: Colors.transparent,
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
+  ),
+  // Transición suave entre pantallas en todos los equipos.
+  pageTransitionsTheme: PageTransitionsTheme(
+    builders: {
+      for (final platform in TargetPlatform.values)
+        platform: const FadeForwardsPageTransitionsBuilder(),
+    },
   ),
   inputDecorationTheme: InputDecorationTheme(
     filled: true,

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/appear.dart';
+import '../../core/category_icon.dart';
 import '../../core/theme.dart';
 import '../../data/account_service.dart';
 import '../../data/directory.dart';
@@ -121,6 +123,11 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  // Al buscar se recoge, para dejar los resultados a la vista.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    child: _query.isEmpty ? const _Hero() : const SizedBox(width: double.infinity),
+                  ),
                   if (_pending case final pending?) ...[
                     FilledButton.icon(
                       onPressed: () async {
@@ -228,24 +235,73 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         final found = snapshot.data!.where((c) => c.matches(_query)).toList();
         if (found.isEmpty) return const Text('No hay categorías que coincidan.');
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final category in found)
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => _open(category.name, categoryId: category.id),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Text(category.name),
+        return LayoutBuilder(builder: (context, box) {
+          final columns = (box.maxWidth / 130).floor().clamp(2, 5);
+          final width = (box.maxWidth - 10 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final (i, category) in found.indexed)
+                SizedBox(
+                  key: ValueKey(category.id),
+                  width: width,
+                  child: Appear(
+                    order: i,
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _open(category.name, categoryId: category.id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                          child: Column(spacing: 8, children: [
+                            Icon(categoryIcon(category.name),
+                                color: ConectaColors.lilac, size: 28),
+                            Text(category.name,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis),
+                          ]),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ],
-        );
+            ],
+          );
+        });
       },
     );
   }
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context) => Appear(
+        child: Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [ConectaColors.purple, Color(0xFF3B1A78)],
+            ),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text('¿Qué necesitas hoy?',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              Text('Servicios con documentos revisados.'),
+            ],
+          ),
+        ),
+      );
 }

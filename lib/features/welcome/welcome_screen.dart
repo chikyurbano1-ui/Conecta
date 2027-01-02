@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/appear.dart';
 import '../../core/theme.dart';
 import '../../data/account_service.dart';
 import '../account/account_screen.dart';
@@ -22,8 +23,17 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF32156B), ConectaColors.black],
+              stops: [0, 0.7],
+            ),
+          ),
+          child: SafeArea(
+            child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
@@ -32,6 +42,9 @@ class WelcomeScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 16,
                   children: [
+                    const Appear(
+                      child: Icon(Icons.hub, size: 72, color: ConectaColors.lilac),
+                    ),
                     const Text(
                       'CONECTA',
                       textAlign: TextAlign.center,
@@ -41,6 +54,11 @@ class WelcomeScreen extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         letterSpacing: 3,
                       ),
+                    ),
+                    const Appear(
+                      order: 3,
+                      child: Text('Encuentra y ofrece servicios cerca de ti.',
+                          textAlign: TextAlign.center),
                     ),
                     FilledButton.icon(
                       onPressed: () => _open(context, register: true),
@@ -61,6 +79,7 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               ),
             ),
+          ),
           ),
         ),
       );
